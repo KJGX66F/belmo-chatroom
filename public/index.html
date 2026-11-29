@@ -1597,7 +1597,7 @@ function renderLobby(rooms) {
   rooms.forEach(function (r) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.textContent = r.name + '（' + r.count + '人）';
+    b.textContent = r.name + '（' + r.count + '人）' + (r.locked ? ' 🔒' : '');
     b.addEventListener('click', function () { roomInput.value = r.name; });
     el.appendChild(b);
   });
@@ -1620,7 +1620,7 @@ function renderSidebar() {
   if (joined && myRoom) list.push({ name: myRoom, count: membersCache.length, active: true });
   sideRooms.forEach(function (r) {
     if (joined && r.name === myRoom) return;
-    list.push({ name: r.name, count: r.count, active: false });
+    list.push({ name: r.name, count: r.count, locked: !!r.locked, active: false });
   });
   list.forEach(function (r) {
     if (kw && r.name.toLowerCase().indexOf(kw) < 0) return;
@@ -1635,7 +1635,7 @@ function renderSidebar() {
     nm.textContent = r.name;
     var sub = document.createElement('div');
     sub.className = 'sub';
-    sub.textContent = r.active ? '当前房间 · 在线 ' + r.count + ' 人' : '在线 ' + r.count + ' 人';
+    sub.textContent = (r.active ? '当前房间 · 在线 ' + r.count + ' 人' : '在线 ' + r.count + ' 人') + (r.locked ? ' · 🔒' : '');
     box.appendChild(nm);
     box.appendChild(sub);
     div.appendChild(ava);

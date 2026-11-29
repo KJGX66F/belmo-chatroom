@@ -407,8 +407,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
       const list = [...rooms.entries()]
-        .filter(([, r]) => !r.passwordHash)
-        .map(([n, r]) => ({ name: n, count: r.members.size }));
+        .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash }));
       ws.send(JSON.stringify({ type: 'roomList', rooms: list }));
       return;
     }
