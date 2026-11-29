@@ -44,7 +44,7 @@ const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/' || url === '/index.html') {
     if (req.headers['if-none-match'] === indexEtag) {
-      res.writeHead(304, { ETag: indexEtag });
+      res.writeHead(304, { ETag: indexEtag, 'Cache-Control': 'no-cache' });
       res.end();
     } else if ((req.headers['accept-encoding'] || '').includes('gzip')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip', ETag: indexEtag, 'Cache-Control': 'no-cache' });

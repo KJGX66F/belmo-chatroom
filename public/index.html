@@ -1622,6 +1622,7 @@ function startVoice() {
       var rawBlob = new Blob(voiceChunks, { type: (mediaRecorder.mimeType || 'audio/webm').split(';')[0] });
       blobToWavDataUrl(rawBlob, function (dataUrl) {
         if (!dataUrl) {
+          addSystem('语音转 WAV 失败，已按原格式（' + (rawBlob.type || '未知') + '）发送，部分设备可能播不了');
           var reader = new FileReader();
           reader.onload = function () { sendVoice(reader.result, dur); };
           reader.readAsDataURL(rawBlob);
