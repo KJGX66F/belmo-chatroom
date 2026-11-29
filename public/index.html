@@ -1040,11 +1040,10 @@ function connect() {
       if (!needAuth) {
         authed = true;
         afterAuth();
-      } else if (inviteParam && roomParam) {
-        ws.send(JSON.stringify({ type: 'auth-invite', room: roomParam, token: inviteParam }));
       } else {
         var savedPw = localStorage.getItem('chat_site_pw');
         if (savedPw) ws.send(JSON.stringify({ type: 'auth', password: savedPw }));
+        else if (inviteParam && roomParam) ws.send(JSON.stringify({ type: 'auth-invite', room: roomParam, token: inviteParam }));
         else siteLoginEl.style.display = 'flex';
       }
     } else if (m.type === 'auth-ok') {
@@ -1061,7 +1060,8 @@ function connect() {
       setJoinBusy(false);
       pendingRoom = '';
       joinErrEl.textContent = m.message;
-      if (joined) { joinEl.style.display = 'flex'; document.getElementById('joinCancel').style.display = 'block'; }
+      if (m.message.indexOf('邀请链接') >= 0) { joinEl.style.display = 'none'; siteLoginEl.style.display = 'flex'; }
+      else if (joined) { joinEl.style.display = 'flex'; document.getElementById('joinCancel').style.display = 'block'; }
       if (m.message.indexOf('密码') >= 0) passwordInput.focus();
     } else if (m.type === 'notice') {
       addSystem(m.message);

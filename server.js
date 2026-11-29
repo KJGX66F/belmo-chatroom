@@ -330,6 +330,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'auth') {
       if (SITE_PASSWORD && String(msg.password || '') === SITE_PASSWORD) {
         ws.authed = true;
+        ws.inviteRoom = null; // 站点密码登录 = 完整权限，可自由切换房间
         ws.send(JSON.stringify({ type: 'auth-ok' }));
       } else {
         ws.send(JSON.stringify({ type: 'auth-error', message: '站点密码不对' }));
@@ -356,7 +357,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (ws.inviteRoom && String(msg.room || '').trim().slice(0, MAX_ROOM) !== ws.inviteRoom) {
-        ws.send(JSON.stringify({ type: 'error', message: '邀请链接只能进入指定房间' }));
+        ws.send(JSON.stringify({ type: 'error', message: '邀请链接只能进入指定房间，用站点密码登录后可自由切换' }));
         return;
       }
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
