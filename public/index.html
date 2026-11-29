@@ -1398,7 +1398,13 @@ document.getElementById('joinCancel').addEventListener('click', function () {
   pendingRoom = '';
 });
 document.getElementById('send').addEventListener('click', send);
-document.getElementById('leave').addEventListener('click', function () { location.href = '/'; });
+document.getElementById('leave').addEventListener('click', function () {
+  try {
+    var arr = JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]').filter(function (x) { return x !== myRoom; });
+    localStorage.setItem('chat_recent_rooms', JSON.stringify(arr));
+  } catch (e) {}
+  location.href = '/';
+});
 adminBtn.addEventListener('click', function () {
   adminPanel.style.display = adminPanel.style.display === 'block' ? 'none' : 'block';
 });
