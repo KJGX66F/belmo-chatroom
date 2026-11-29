@@ -14,6 +14,8 @@ const MAX_ROOM = 20;         // 房间名最长 20 字
 const MAX_PASSWORD = 30;     // 房间密码最长 30 字
 const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，防刷屏
 const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
+const MAX_FILE = 1500 * 1024; // 文件 base64 字符串上限约 1.5MB（约 1MB 文件）
+const MAX_FILENAME = 80;     // 文件名最长 80 字
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
@@ -34,6 +36,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 // 房间表：名字唯一，先建先得；人走光后房间删除，名字释放
 const rooms = new Map();
+let msgSeq = 0;
 
 function now() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -43,6 +46,11 @@ function hashPw(pw) {
   return crypto.createHash('sha256').update(pw).digest('hex');
 }
 
+function defaultSettings() {
+  // 默认：可看历史，可发文本/图片/链接/文件；房主可逐项关掉
+  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true };
+}
+
 function roomBroadcast(room, obj) {
   const data = JSON.stringify(obj);
   for (const client of room.members) {
@@ -50,8 +58,31 @@ function roomBroadcast(room, obj) {
   }
 }
 
+function memberList(room) {
+  return [...room.members].map((c) => ({ id: c.uid, name: c.name, owner: !!c.isOwner }));
+}
+
+function sendMembers(room) {
+  roomBroadcast(room, { type: 'members', list: memberList(room), count: room.members.size });
+}
+
+function pushHistory(room, entry) {
+  entry.id = ++msgSeq;
+  room.history.push(entry);
+  if (room.history.length > MAX_HISTORY) room.history.shift();
+  return entry;
+}
+
+function rateLimited(ws) {
+  const t = Date.now();
+  if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return true;
+  ws.lastMsgAt = t;
+  return false;
+}
+
 wss.on('connection', (ws) => {
   ws.isAlive = true;
+  ws.uid = crypto.randomUUID();
   ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
@@ -68,56 +99,133 @@ wss.on('connection', (ws) => {
         return;
       }
       let room = rooms.get(roomName);
+      let isOwner = false;
       if (!room) {
-        // 新房间：第一个进来的人创建，可设密码加锁（留空 = 不加锁）
-        room = { passwordHash: password ? hashPw(password) : null, members: new Set(), history: [] };
+        // 新房间：第一个进来的人是房主，可设密码加锁（留空 = 不加锁）
+        room = {
+          passwordHash: password ? hashPw(password) : null,
+          ownerToken: crypto.randomBytes(16).toString('hex'),
+          members: new Set(),
+          history: [],
+          settings: defaultSettings(),
+        };
         rooms.set(roomName, room);
-      } else if (room.passwordHash && hashPw(password) !== room.passwordHash) {
-        ws.send(JSON.stringify({ type: 'error', message: '房间密码不对' }));
-        return;
+        isOwner = true;
+      } else {
+        if (room.passwordHash && hashPw(password) !== room.passwordHash) {
+          ws.send(JSON.stringify({ type: 'error', message: '房间密码不对' }));
+          return;
+        }
+        // 房主凭令牌认回身份（浏览器本地保存）
+        isOwner = !!msg.ownerToken && msg.ownerToken === room.ownerToken;
       }
       ws.name = name;
       ws.room = roomName;
+      ws.isOwner = isOwner;
       room.members.add(ws);
-      ws.send(JSON.stringify({ type: 'welcome', room: roomName, count: room.members.size, history: room.history }));
+      ws.send(JSON.stringify({
+        type: 'welcome',
+        room: roomName,
+        count: room.members.size,
+        history: room.settings.showHistory ? room.history : [],
+        settings: room.settings,
+        isOwner,
+        ownerToken: isOwner ? room.ownerToken : undefined,
+        selfId: ws.uid,
+        members: memberList(room),
+      }));
       roomBroadcast(room, { type: 'system', text: name + ' 进入了聊天室', count: room.members.size });
+      sendMembers(room);
       return;
     }
 
+    if (!ws.room) return;
+    const room = rooms.get(ws.room);
+    if (!room) return;
+
     if (msg.type === 'msg') {
-      if (!ws.room) return;
-      const room = rooms.get(ws.room);
-      if (!room) return;
       const text = String(msg.text || '').trim().slice(0, MAX_TEXT);
       if (!text) return;
-      const t = Date.now();
-      if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return;
-      ws.lastMsgAt = t;
-      const entry = { type: 'msg', name: ws.name || '访客', text, time: now() };
-      room.history.push(entry);
-      if (room.history.length > MAX_HISTORY) room.history.shift();
+      if (!ws.isOwner) {
+        if (!room.settings.allowText) {
+          ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文本' }));
+          return;
+        }
+        if (!room.settings.allowLink && /https?:\/\//i.test(text)) {
+          ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送链接' }));
+          return;
+        }
+      }
+      if (rateLimited(ws)) return;
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', text, time: now() });
       roomBroadcast(room, entry);
       return;
     }
 
     if (msg.type === 'img') {
-      if (!ws.room) return;
-      const room = rooms.get(ws.room);
-      if (!room) return;
       const data = String(msg.data || '');
       if (!/^data:image\/(jpeg|png|gif|webp);base64,/.test(data) || data.length > MAX_IMG) return;
-      const t = Date.now();
-      if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return;
-      ws.lastMsgAt = t;
-      const entry = { type: 'img', name: ws.name || '访客', data, time: now() };
-      room.history.push(entry);
-      if (room.history.length > MAX_HISTORY) room.history.shift();
+      if (!ws.isOwner && !room.settings.allowImage) {
+        ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送图片' }));
+        return;
+      }
+      if (rateLimited(ws)) return;
+      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', data, time: now() });
       roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'file') {
+      const data = String(msg.data || '');
+      const fileName = String(msg.fileName || '文件').slice(0, MAX_FILENAME);
+      if (!data.startsWith('data:') || data.length > MAX_FILE) return;
+      if (!ws.isOwner && !room.settings.allowFile) {
+        ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文件' }));
+        return;
+      }
+      if (rateLimited(ws)) return;
+      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', fileName, data, time: now() });
+      roomBroadcast(room, entry);
+      return;
+    }
+
+    // 以下为房主操作
+    if (!ws.isOwner) return;
+
+    if (msg.type === 'kick') {
+      for (const client of room.members) {
+        if (client.uid === msg.targetId && client !== ws) {
+          client.kicked = true;
+          try { client.send(JSON.stringify({ type: 'kicked' })); } catch {}
+          room.members.delete(client);
+          client.close();
+          roomBroadcast(room, { type: 'system', text: (client.name || '访客') + ' 被房主移出房间', count: room.members.size });
+          sendMembers(room);
+          break;
+        }
+      }
+      return;
+    }
+
+    if (msg.type === 'delete') {
+      room.history = room.history.filter((e) => e.id !== msg.msgId);
+      roomBroadcast(room, { type: 'deleted', msgId: msg.msgId });
+      return;
+    }
+
+    if (msg.type === 'settings') {
+      const s = msg.settings || {};
+      for (const k of ['showHistory', 'allowText', 'allowImage', 'allowLink', 'allowFile']) {
+        if (k in s) room.settings[k] = !!s[k];
+      }
+      roomBroadcast(room, { type: 'settings', settings: room.settings });
+      roomBroadcast(room, { type: 'system', text: '房主更新了房间设置', count: room.members.size });
+      return;
     }
   });
 
   ws.on('close', () => {
-    if (!ws.room) return;
+    if (!ws.room || ws.kicked) return;
     const room = rooms.get(ws.room);
     if (!room) return;
     room.members.delete(ws);
@@ -125,6 +233,7 @@ wss.on('connection', (ws) => {
       rooms.delete(ws.room); // 人走光，房间删除，名字释放
     } else {
       roomBroadcast(room, { type: 'system', text: (ws.name || '访客') + ' 离开了聊天室', count: room.members.size });
+      sendMembers(room);
     }
   });
 });
