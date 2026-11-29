@@ -11,13 +11,27 @@
   header h1 { font-size: 17px; font-weight: 600; }
   #online { font-size: 13px; color: #94a3b8; }
   #online b { color: #4ade80; }
-  #leave, #adminBtn { background: none; border: 1px solid #475569; color: #94a3b8; border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; margin-left: 8px; }
+  #leave, #adminBtn, #inviteBtn { background: none; border: 1px solid #475569; color: #94a3b8; border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; margin-left: 8px; }
+  #announceBar { background: #422006; border-bottom: 1px solid #854d0e; padding: 8px 16px; font-size: 13px; display: none; align-items: center; gap: 8px; }
+  #announceBar .txt { flex: 1; color: #fde68a; }
+  #announceBar button { background: none; border: 1px solid #854d0e; color: #fde68a; border-radius: 6px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+  #announcePanel { background: #1e293b; border-bottom: 1px solid #334155; padding: 10px 16px; display: none; font-size: 13px; max-height: 220px; overflow-y: auto; }
+  #announcePanel .item { padding: 6px 0; border-bottom: 1px solid #334155; }
+  #announcePanel .item:last-child { border-bottom: none; }
+  #announcePanel .meta { color: #94a3b8; font-size: 12px; }
   #adminPanel { background: #1e293b; border-bottom: 1px solid #334155; padding: 12px 16px; display: none; font-size: 14px; }
-  #adminPanel .row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; }
+  #adminPanel .row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; align-items: center; }
   #adminPanel label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  #adminPanel select { background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 6px; padding: 4px 6px; }
+  #announceRow { display: flex; gap: 8px; margin-bottom: 10px; }
+  #announceInput { flex: 1; background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+  #announceBtn { background: #b45309; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
   #memberList { display: flex; flex-wrap: wrap; gap: 8px; }
   #memberList .member { background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
-  #memberList .kick { background: #7f1d1d; color: #fecaca; border: none; border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+  #memberList .act { border: none; border-radius: 999px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+  #memberList .kick { background: #7f1d1d; color: #fecaca; }
+  #memberList .adm { background: #1e3a8a; color: #bfdbfe; }
+  #memberList .inv { background: #365314; color: #d9f99d; }
   #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .msg { max-width: 80%; }
   .msg .meta { font-size: 12px; color: #94a3b8; margin-bottom: 3px; }
@@ -57,15 +71,22 @@
 <body>
 <header>
   <h1 id="title">实时聊天室</h1>
-  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="adminBtn" style="display:none">⚙️ 房主设置</button><button id="leave">换房间</button></span>
+  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="leave">换房间</button></span>
 </header>
+<div id="announceBar"><span>📢</span><span class="txt" id="announceLatest"></span><button id="announceAllBtn">全部公告</button></div>
+<div id="announcePanel"></div>
 <div id="adminPanel">
-  <div class="row">
+  <div class="row" id="ownerSettings">
     <label><input type="checkbox" id="setHistory"> 新人可看历史</label>
     <label><input type="checkbox" id="setText"> 允许文本</label>
     <label><input type="checkbox" id="setImage"> 允许图片</label>
     <label><input type="checkbox" id="setLink"> 允许链接</label>
     <label><input type="checkbox" id="setFile"> 允许文件</label>
+    <label>邀请权限 <select id="setInviteMode"><option value="all">所有人</option><option value="admins">仅房主和管理员</option></select></label>
+  </div>
+  <div id="announceRow">
+    <input id="announceInput" maxlength="200" placeholder="输入公告内容，发布后全员可见">
+    <button id="announceBtn">发布公告</button>
   </div>
   <div id="memberList"></div>
 </div>
@@ -115,13 +136,21 @@ var emojiPanel = document.getElementById('emojiPanel');
 var imgInput = document.getElementById('imgInput');
 var fileInput = document.getElementById('fileInput');
 var adminBtn = document.getElementById('adminBtn');
+var inviteBtn = document.getElementById('inviteBtn');
 var adminPanel = document.getElementById('adminPanel');
 var memberListEl = document.getElementById('memberList');
+var announceBar = document.getElementById('announceBar');
+var announceLatest = document.getElementById('announceLatest');
+var announcePanel = document.getElementById('announcePanel');
+var announceInput = document.getElementById('announceInput');
 var ws = null;
 var joined = false;
 var isOwner = false;
+var isAdmin = false;
+var canInvite = false;
 var selfId = '';
-var settings = { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true };
+var announcements = [];
+var settings = { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all' };
 var myRoom = '';
 var myPassword = '';
 var myName = localStorage.getItem('chat_name') || '';
@@ -179,7 +208,7 @@ function addMsg(m) {
     var pv = videoPreview(m.text);
     body = '<div class="bubble">' + esc(m.text) + (pv ? '<div class="preview">' + pv + '</div>' : '') + '</div>';
   }
-  var delBtn = (isOwner && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
+  var delBtn = (isAdmin && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
   div.innerHTML = '<div class="meta">' + esc(m.name) + ' · ' + esc(m.time) + delBtn + '</div>' + body;
   var img = div.querySelector('img.pic');
   if (img) img.addEventListener('click', function () { window.open(m.data, '_blank'); });
@@ -199,15 +228,49 @@ function addSystem(text) {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+function renderAnnouncements() {
+  if (announcements.length) {
+    var last = announcements[announcements.length - 1];
+    announceBar.style.display = 'flex';
+    announceLatest.textContent = last.text;
+  } else {
+    announceBar.style.display = 'none';
+  }
+  announcePanel.innerHTML = '';
+  announcements.slice().reverse().forEach(function (a) {
+    var div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = '<div>' + esc(a.text) + '</div><div class="meta">' + esc(a.by) + ' · ' + esc(a.time) + '</div>';
+    announcePanel.appendChild(div);
+  });
+}
+
 function renderMembers(list) {
   memberListEl.innerHTML = '';
   list.forEach(function (mem) {
     var span = document.createElement('span');
     span.className = 'member';
-    span.textContent = mem.name + (mem.owner ? '（房主）' : '') + (mem.id === selfId ? '（我）' : '');
-    if (isOwner && mem.id !== selfId) {
+    span.textContent = mem.name + (mem.owner ? '（房主）' : mem.admin ? '（管理员）' : '') + (mem.id === selfId ? '（我）' : '');
+    var canManage = mem.id !== selfId && !mem.owner && (isOwner || (isAdmin && !mem.admin));
+    if (isOwner && !mem.owner && mem.id !== selfId) {
+      var ab = document.createElement('button');
+      ab.className = 'act adm';
+      ab.textContent = mem.admin ? '取消管理员' : '设管理员';
+      ab.addEventListener('click', function () {
+        ws.send(JSON.stringify({ type: 'setAdmin', targetId: mem.id, admin: !mem.admin }));
+      });
+      span.appendChild(ab);
+    }
+    if (canManage) {
+      var ib = document.createElement('button');
+      ib.className = 'act inv';
+      ib.textContent = mem.canInvite ? '禁邀请' : '恢复邀请';
+      ib.addEventListener('click', function () {
+        ws.send(JSON.stringify({ type: 'setInviteBan', targetId: mem.id, banned: mem.canInvite }));
+      });
+      span.appendChild(ib);
       var kb = document.createElement('button');
-      kb.className = 'kick';
+      kb.className = 'act kick';
       kb.textContent = '踢出';
       kb.addEventListener('click', function () {
         ws.send(JSON.stringify({ type: 'kick', targetId: mem.id }));
@@ -218,12 +281,20 @@ function renderMembers(list) {
   });
 }
 
+function applyRole() {
+  adminBtn.style.display = isAdmin ? '' : 'none';
+  inviteBtn.style.display = canInvite ? '' : 'none';
+  document.getElementById('ownerSettings').style.display = isOwner ? '' : 'none';
+  if (!isAdmin) adminPanel.style.display = 'none';
+}
+
 function applySettings() {
   document.getElementById('setHistory').checked = settings.showHistory;
   document.getElementById('setText').checked = settings.allowText;
   document.getElementById('setImage').checked = settings.allowImage;
   document.getElementById('setLink').checked = settings.allowLink;
   document.getElementById('setFile').checked = settings.allowFile;
+  document.getElementById('setInviteMode').value = settings.inviteMode || 'all';
   if (!isOwner) {
     document.getElementById('imgBtn').disabled = !settings.allowImage;
     document.getElementById('fileBtn').disabled = !settings.allowFile;
@@ -251,23 +322,27 @@ function connect() {
     } else if (m.type === 'kicked') {
       joined = false;
       joinEl.style.display = 'flex';
-      joinErrEl.textContent = '你已被房主移出房间';
+      joinErrEl.textContent = '你已被移出房间';
       if (ws) ws.close();
     } else if (m.type === 'welcome') {
       joined = true;
       isOwner = !!m.isOwner;
+      isAdmin = !!m.isAdmin;
+      canInvite = !!m.canInvite;
       selfId = m.selfId || '';
       settings = m.settings || settings;
+      announcements = m.announcements || [];
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
       joinEl.style.display = 'none';
-      adminBtn.style.display = isOwner ? '' : 'none';
       titleEl.textContent = m.room + ' · 聊天室';
       countEl.textContent = m.count;
       messagesEl.innerHTML = '';
       m.history.forEach(addMsg);
-      addSystem('已进入房间「' + m.room + '」' + (isOwner ? '（你是房主）' : ''));
+      addSystem('已进入房间「' + m.room + '」' + (isOwner ? '（你是房主）' : isAdmin ? '（你是管理员）' : ''));
       renderMembers(m.members || []);
+      renderAnnouncements();
       applySettings();
+      applyRole();
     } else if (m.type === 'msg' || m.type === 'img' || m.type === 'file') {
       addMsg(m);
     } else if (m.type === 'deleted') {
@@ -279,6 +354,14 @@ function connect() {
     } else if (m.type === 'settings') {
       settings = m.settings;
       applySettings();
+    } else if (m.type === 'role') {
+      isAdmin = !!m.isAdmin;
+      canInvite = !!m.canInvite;
+      applyRole();
+    } else if (m.type === 'announcement') {
+      announcements.push(m.announcement);
+      renderAnnouncements();
+      addSystem('📢 新公告：' + m.announcement.text);
     } else if (m.type === 'system') {
       countEl.textContent = m.count;
       addSystem(m.text);
@@ -348,7 +431,8 @@ function pushSettings() {
     allowText: document.getElementById('setText').checked,
     allowImage: document.getElementById('setImage').checked,
     allowLink: document.getElementById('setLink').checked,
-    allowFile: document.getElementById('setFile').checked
+    allowFile: document.getElementById('setFile').checked,
+    inviteMode: document.getElementById('setInviteMode').value
   };
   ws.send(JSON.stringify({ type: 'settings', settings: settings }));
 }
@@ -359,7 +443,26 @@ document.getElementById('leave').addEventListener('click', function () { locatio
 adminBtn.addEventListener('click', function () {
   adminPanel.style.display = adminPanel.style.display === 'block' ? 'none' : 'block';
 });
-['setHistory', 'setText', 'setImage', 'setLink', 'setFile'].forEach(function (id) {
+inviteBtn.addEventListener('click', function () {
+  var link = location.origin + '/?room=' + encodeURIComponent(myRoom);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(link).then(function () {
+      addSystem('邀请链接已复制，发给朋友打开就能进房（加锁房间记得把密码另外告诉他）');
+    }, function () { prompt('复制这个邀请链接：', link); });
+  } else {
+    prompt('复制这个邀请链接：', link);
+  }
+});
+document.getElementById('announceAllBtn').addEventListener('click', function () {
+  announcePanel.style.display = announcePanel.style.display === 'block' ? 'none' : 'block';
+});
+document.getElementById('announceBtn').addEventListener('click', function () {
+  var text = announceInput.value.trim();
+  if (!text) return;
+  ws.send(JSON.stringify({ type: 'announce', text: text }));
+  announceInput.value = '';
+});
+['setHistory', 'setText', 'setImage', 'setLink', 'setFile', 'setInviteMode'].forEach(function (id) {
   document.getElementById(id).addEventListener('change', pushSettings);
 });
 document.getElementById('emojiBtn').addEventListener('click', function () {

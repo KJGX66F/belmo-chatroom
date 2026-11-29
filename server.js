@@ -16,6 +16,8 @@ const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，�
 const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
 const MAX_FILE = 1500 * 1024; // 文件 base64 字符串上限约 1.5MB（约 1MB 文件）
 const MAX_FILENAME = 80;     // 文件名最长 80 字
+const MAX_ANNOUNCE = 200;    // 公告最长 200 字
+const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
@@ -47,8 +49,20 @@ function hashPw(pw) {
 }
 
 function defaultSettings() {
-  // 默认：可看历史，可发文本/图片/链接/文件；房主可逐项关掉
-  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true };
+  // 默认：可看历史，可发文本/图片/链接/文件，所有人可邀请；房主可逐项关掉
+  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all' };
+}
+
+function canInviteOf(room, client) {
+  if (client.isOwner || client.isAdmin) return true;
+  if (room.settings.inviteMode === 'admins') return false;
+  return !room.inviteBanned.has(client.name);
+}
+
+function sendRole(room, client) {
+  if (client.readyState === 1) {
+    client.send(JSON.stringify({ type: 'role', isAdmin: !!client.isAdmin, canInvite: canInviteOf(room, client) }));
+  }
 }
 
 function roomBroadcast(room, obj) {
@@ -59,7 +73,7 @@ function roomBroadcast(room, obj) {
 }
 
 function memberList(room) {
-  return [...room.members].map((c) => ({ id: c.uid, name: c.name, owner: !!c.isOwner }));
+  return [...room.members].map((c) => ({ id: c.uid, name: c.name, owner: !!c.isOwner, admin: !!c.isAdmin, canInvite: canInviteOf(room, c) }));
 }
 
 function sendMembers(room) {
@@ -108,6 +122,9 @@ wss.on('connection', (ws) => {
           members: new Set(),
           history: [],
           settings: defaultSettings(),
+          admins: new Set(),       // 管理员昵称集合（同昵称重进仍是管理员）
+          inviteBanned: new Set(), // 被禁邀请的昵称集合
+          announcements: [],
         };
         rooms.set(roomName, room);
         isOwner = true;
@@ -122,6 +139,7 @@ wss.on('connection', (ws) => {
       ws.name = name;
       ws.room = roomName;
       ws.isOwner = isOwner;
+      ws.isAdmin = isOwner || room.admins.has(name);
       room.members.add(ws);
       ws.send(JSON.stringify({
         type: 'welcome',
@@ -130,6 +148,9 @@ wss.on('connection', (ws) => {
         history: room.settings.showHistory ? room.history : [],
         settings: room.settings,
         isOwner,
+        isAdmin: ws.isAdmin,
+        canInvite: canInviteOf(room, ws),
+        announcements: room.announcements,
         ownerToken: isOwner ? room.ownerToken : undefined,
         selfId: ws.uid,
         members: memberList(room),
@@ -189,17 +210,18 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // 以下为房主操作
-    if (!ws.isOwner) return;
+    // 以下为管理操作：房主和管理员可做（管理员不能动房主和其他管理员）
+    if (!ws.isOwner && !ws.isAdmin) return;
 
     if (msg.type === 'kick') {
       for (const client of room.members) {
         if (client.uid === msg.targetId && client !== ws) {
+          if (!ws.isOwner && (client.isOwner || client.isAdmin)) return;
           client.kicked = true;
           try { client.send(JSON.stringify({ type: 'kicked' })); } catch {}
           room.members.delete(client);
           client.close();
-          roomBroadcast(room, { type: 'system', text: (client.name || '访客') + ' 被房主移出房间', count: room.members.size });
+          roomBroadcast(room, { type: 'system', text: (client.name || '访客') + ' 被移出房间', count: room.members.size });
           sendMembers(room);
           break;
         }
@@ -213,12 +235,56 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'announce') {
+      const text = String(msg.text || '').trim().slice(0, MAX_ANNOUNCE);
+      if (!text) return;
+      const entry = { id: ++msgSeq, text, by: ws.name || '访客', time: now() };
+      room.announcements.push(entry);
+      if (room.announcements.length > MAX_ANNOUNCEMENTS) room.announcements.shift();
+      roomBroadcast(room, { type: 'announcement', announcement: entry });
+      return;
+    }
+
+    if (msg.type === 'setInviteBan') {
+      for (const client of room.members) {
+        if (client.uid === msg.targetId && client !== ws) {
+          if (!ws.isOwner && (client.isOwner || client.isAdmin)) return;
+          if (client.isOwner) return;
+          if (msg.banned) room.inviteBanned.add(client.name);
+          else room.inviteBanned.delete(client.name);
+          sendRole(room, client);
+          sendMembers(room);
+          break;
+        }
+      }
+      return;
+    }
+
+    // 以下为房主专属操作
+    if (!ws.isOwner) return;
+
+    if (msg.type === 'setAdmin') {
+      for (const client of room.members) {
+        if (client.uid === msg.targetId && client !== ws && !client.isOwner) {
+          if (msg.admin) { room.admins.add(client.name); client.isAdmin = true; }
+          else { room.admins.delete(client.name); client.isAdmin = false; }
+          sendRole(room, client);
+          sendMembers(room);
+          roomBroadcast(room, { type: 'system', text: (client.name || '访客') + (msg.admin ? ' 被设为管理员' : ' 被取消管理员'), count: room.members.size });
+          break;
+        }
+      }
+      return;
+    }
+
     if (msg.type === 'settings') {
       const s = msg.settings || {};
       for (const k of ['showHistory', 'allowText', 'allowImage', 'allowLink', 'allowFile']) {
         if (k in s) room.settings[k] = !!s[k];
       }
+      if (s.inviteMode === 'all' || s.inviteMode === 'admins') room.settings.inviteMode = s.inviteMode;
       roomBroadcast(room, { type: 'settings', settings: room.settings });
+      for (const client of room.members) sendRole(room, client);
       roomBroadcast(room, { type: 'system', text: '房主更新了房间设置', count: room.members.size });
       return;
     }
