@@ -65,6 +65,45 @@ const server = http.createServer((req, res) => {
   } else if (url === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
+  } else if (url.startsWith('/media/')) {
+    // 媒体文件走普通 HTTP 地址播放（小米浏览器等播不了 data:/blob: 地址）
+    const id = decodeURIComponent(url.slice(7));
+    const token = new URLSearchParams(req.url.split('?')[1] || '').get('t') || '';
+    let entry = null;
+    for (const room of rooms.values()) {
+      entry = room.history.find((h) => String(h.id) === id) || null;
+      if (entry) break;
+    }
+    if (entry && token !== mediaTokenFor(entry.id)) entry = null;
+    const m = entry && entry.data ? /^data:([^;,]+);base64,(.*)$/s.exec(entry.data) : null;
+    if (!m) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('not found');
+      return;
+    }
+    const buf = Buffer.from(m[2], 'base64');
+    const range = req.headers.range;
+    const rm = range ? /bytes=(\d*)-(\d*)/.exec(range) : null;
+    if (rm) {
+      let start = rm[1] ? parseInt(rm[1], 10) : 0;
+      let end = rm[2] ? parseInt(rm[2], 10) : buf.length - 1;
+      if (start > end || start >= buf.length) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length });
+        res.end();
+        return;
+      }
+      end = Math.min(end, buf.length - 1);
+      res.writeHead(206, { 'Content-Type': m[1], 'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+      res.end(buf.subarray(start, end + 1));
+      return;
+    }
+    const headers = { 'Content-Type': m[1], 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' };
+    if (req.url.includes('dl=1')) {
+      const ext = m[1] === 'audio/wav' ? 'wav' : m[1] === 'audio/mp4' ? 'm4a' : m[1].startsWith('video/') ? 'mp4' : m[1].startsWith('audio/') ? 'mp3' : 'bin';
+      headers['Content-Disposition'] = 'attachment; filename="media.' + ext + '"';
+    }
+    res.writeHead(200, headers);
+    res.end(buf);
   } else {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404');
@@ -158,8 +197,13 @@ function sendMembers(room) {
   roomBroadcast(room, { type: 'members', list: memberList(room), count: room.members.size });
 }
 
+function mediaTokenFor(id) {
+  return crypto.createHmac('sha256', SITE_PASSWORD || 'no-site-password').update('media:' + id).digest('hex').slice(0, 16);
+}
+
 function pushHistory(room, entry) {
   entry.id = ++msgSeq;
+  if (entry.data) entry.mediaToken = mediaTokenFor(entry.id);
   entry.date = todayStr();
   entry.ts = Date.now();
   room.history.push(entry);
