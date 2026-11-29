@@ -362,17 +362,32 @@ function renderStickers() {
   list.forEach(function (data, idx) {
     var img = document.createElement('img');
     img.src = data;
-    img.title = '点击发送，右键删除';
-    img.addEventListener('click', function () {
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'sticker', data: data }));
-    });
-    img.addEventListener('contextmenu', function (e) {
-      e.preventDefault();
+    img.title = '点击发送，长按或右键删除';
+    var pressTimer = null;
+    var longPressed = false;
+    function delSticker() {
       var l = loadStickers();
       l.splice(idx, 1);
       saveStickers(l);
       renderStickers();
-
+    }
+    img.addEventListener('pointerdown', function () {
+      longPressed = false;
+      pressTimer = setTimeout(function () {
+        longPressed = true;
+        delSticker();
+      }, 600);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
+      img.addEventListener(ev, function () { clearTimeout(pressTimer); });
+    });
+    img.addEventListener('click', function () {
+      if (longPressed) { longPressed = false; return; }
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'sticker', data: data }));
+    });
+    img.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      delSticker();
     });
     stickerRow.appendChild(img);
   });
@@ -384,7 +399,7 @@ function renderStickers() {
   stickerRow.appendChild(add);
   var tip = document.createElement('span');
   tip.id = 'stickerTip';
-  tip.textContent = '自定义表情：点＋添加图片/GIF，右键删除';
+  tip.textContent = '自定义表情：点＋添加图片/GIF，长按或右键删除';
   stickerRow.appendChild(tip);
 }
 renderStickers();
