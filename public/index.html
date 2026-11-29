@@ -19,8 +19,15 @@
   .msg.mine { align-self: flex-end; }
   .msg.mine .meta { text-align: right; }
   .msg.mine .bubble { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .msg .bubble.sticker { background: none; border: none; font-size: 56px; line-height: 1.2; padding: 0; }
+  .msg img.pic { max-width: 240px; max-height: 240px; border-radius: 10px; display: block; cursor: pointer; }
+  .msg .preview iframe, .msg .preview video { width: 100%; max-width: 360px; aspect-ratio: 16/9; border: none; border-radius: 10px; margin-top: 6px; background: #000; }
   .system { align-self: center; font-size: 12px; color: #64748b; background: #1e293b; padding: 4px 12px; border-radius: 999px; }
-  #inputbar { background: #1e293b; padding: 12px 16px; display: flex; gap: 8px; border-top: 1px solid #334155; }
+  #emojiPanel { background: #1e293b; border-top: 1px solid #334155; padding: 10px 12px; display: none; flex-wrap: wrap; gap: 4px; }
+  #emojiPanel button { background: none; border: none; font-size: 24px; cursor: pointer; padding: 4px; border-radius: 8px; }
+  #emojiPanel button:hover { background: #334155; }
+  #inputbar { background: #1e293b; padding: 12px 16px; display: flex; gap: 8px; border-top: 1px solid #334155; align-items: center; }
+  .toolbtn { background: none; border: 1px solid #475569; border-radius: 8px; font-size: 18px; padding: 8px 10px; cursor: pointer; }
   #text { flex: 1; background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 15px; }
   #send { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 15px; cursor: pointer; }
   #send:active { background: #1d4ed8; }
@@ -42,8 +49,12 @@
   <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="leave">换房间</button></span>
 </header>
 <div id="messages"></div>
+<div id="emojiPanel"></div>
 <div id="inputbar">
-  <input id="text" maxlength="500" placeholder="输入消息，回车发送">
+  <button class="toolbtn" id="emojiBtn" title="表情">😀</button>
+  <button class="toolbtn" id="imgBtn" title="发图片">🖼️</button>
+  <input type="file" id="fileInput" accept="image/*" style="display:none">
+  <input id="text" maxlength="500" placeholder="输入消息，回车发送（可粘贴图片）">
   <button id="send">发送</button>
 </div>
 <div id="join">
@@ -77,6 +88,8 @@ var roomInput = document.getElementById('room');
 var passwordInput = document.getElementById('password');
 var nameInput = document.getElementById('name');
 var textInput = document.getElementById('text');
+var emojiPanel = document.getElementById('emojiPanel');
+var fileInput = document.getElementById('fileInput');
 var ws = null;
 var joined = false;
 var myRoom = '';
@@ -86,16 +99,55 @@ if (myName) nameInput.value = myName;
 var savedRoom = new URLSearchParams(location.search).get('room') || localStorage.getItem('chat_room') || '';
 if (savedRoom) roomInput.value = savedRoom;
 
+var EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😭','😱','😡','🥳','😴','🤯','👍','👎','👏','🙏','💪','🔥','❤️','💔','🎉','🎁','🍺','🍜','🐱','🐶','🐼','🦊','🐷','🌹','⭐','🌙','☀️','⚡','💰','🚗','✈️','🏠','📱','💻','🎮','⚽','🏀','🍎'];
+EMOJIS.forEach(function (e) {
+  var b = document.createElement('button');
+  b.textContent = e;
+  b.addEventListener('click', function () {
+    var start = textInput.selectionStart || textInput.value.length;
+    textInput.value = textInput.value.slice(0, start) + e + textInput.value.slice(start);
+    textInput.focus();
+  });
+  emojiPanel.appendChild(b);
+});
+
 function esc(s) {
   var d = document.createElement('div');
   d.textContent = s;
   return d.innerHTML;
 }
 
+function isSingleEmoji(text) {
+  return /^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{1F000}-\u{1F2FF}]{1,4}$/u.test(text.trim());
+}
+
+function videoPreview(text) {
+  var m = text.match(/(?:youtube\.com\/(?:watch\?[^ ]*v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if (m) return '<iframe src="https://www.youtube.com/embed/' + m[1] + '" allowfullscreen loading="lazy"></iframe>';
+  m = text.match(/bilibili\.com\/video\/(BV[A-Za-z0-9]+)/);
+  if (m) return '<iframe src="https://player.bilibili.com/player.html?bvid=' + m[1] + '&high_quality=1" allowfullscreen loading="lazy"></iframe>';
+  m = text.match(/(https?:\/\/[^\s]+\.(?:mp4|webm))/i);
+  if (m) return '<video controls src="' + esc(m[1]) + '"></video>';
+  return '';
+}
+
 function addMsg(m) {
   var div = document.createElement('div');
   div.className = 'msg' + (m.name === myName ? ' mine' : '');
-  div.innerHTML = '<div class="meta">' + esc(m.name) + ' · ' + esc(m.time) + '</div><div class="bubble">' + esc(m.text) + '</div>';
+  var body = '';
+  if (m.type === 'img') {
+    if (/^data:image\/(jpeg|png|gif|webp);base64,/.test(m.data || '')) {
+      body = '<div class="bubble"><img class="pic" src="' + m.data + '" alt="图片"></div>';
+    }
+  } else if (isSingleEmoji(m.text)) {
+    body = '<div class="bubble sticker">' + esc(m.text) + '</div>';
+  } else {
+    var pv = videoPreview(m.text);
+    body = '<div class="bubble">' + esc(m.text) + (pv ? '<div class="preview">' + pv + '</div>' : '') + '</div>';
+  }
+  div.innerHTML = '<div class="meta">' + esc(m.name) + ' · ' + esc(m.time) + '</div>' + body;
+  var img = div.querySelector('img.pic');
+  if (img) img.addEventListener('click', function () { window.open(m.data, '_blank'); });
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
@@ -129,7 +181,7 @@ function connect() {
       messagesEl.innerHTML = '';
       m.history.forEach(addMsg);
       addSystem('已进入房间「' + m.room + '」');
-    } else if (m.type === 'msg') {
+    } else if (m.type === 'msg' || m.type === 'img') {
       addMsg(m);
     } else if (m.type === 'system') {
       countEl.textContent = m.count;
@@ -163,11 +215,50 @@ function send() {
   textInput.value = '';
 }
 
+function handleImage(file) {
+  if (!file || !ws || ws.readyState !== 1) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var img = new Image();
+    img.onload = function () {
+      var max = 800;
+      var scale = Math.min(1, max / Math.max(img.width, img.height));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      var data = canvas.toDataURL('image/jpeg', 0.7);
+      if (data.length > 450 * 1024) data = canvas.toDataURL('image/jpeg', 0.45);
+      ws.send(JSON.stringify({ type: 'img', data: data }));
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 document.getElementById('joinBtn').addEventListener('click', doJoin);
 document.getElementById('send').addEventListener('click', send);
 document.getElementById('leave').addEventListener('click', function () { location.reload(); });
+document.getElementById('emojiBtn').addEventListener('click', function () {
+  emojiPanel.style.display = emojiPanel.style.display === 'flex' ? 'none' : 'flex';
+});
+document.getElementById('imgBtn').addEventListener('click', function () { fileInput.click(); });
+fileInput.addEventListener('change', function () {
+  if (fileInput.files[0]) handleImage(fileInput.files[0]);
+  fileInput.value = '';
+});
 textInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') send();
+});
+textInput.addEventListener('paste', function (e) {
+  var items = (e.clipboardData || {}).items || [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].type.indexOf('image') === 0) {
+      e.preventDefault();
+      handleImage(items[i].getAsFile());
+      return;
+    }
+  }
 });
 passwordInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') doJoin();

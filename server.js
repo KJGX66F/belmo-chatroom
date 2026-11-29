@@ -13,6 +13,7 @@ const MAX_NAME = 20;         // 昵称最长 20 字
 const MAX_ROOM = 20;         // 房间名最长 20 字
 const MAX_PASSWORD = 30;     // 房间密码最长 30 字
 const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，防刷屏
+const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
 
@@ -93,6 +94,22 @@ wss.on('connection', (ws) => {
       if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return;
       ws.lastMsgAt = t;
       const entry = { type: 'msg', name: ws.name || '访客', text, time: now() };
+      room.history.push(entry);
+      if (room.history.length > MAX_HISTORY) room.history.shift();
+      roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'img') {
+      if (!ws.room) return;
+      const room = rooms.get(ws.room);
+      if (!room) return;
+      const data = String(msg.data || '');
+      if (!/^data:image\/(jpeg|png|gif|webp);base64,/.test(data) || data.length > MAX_IMG) return;
+      const t = Date.now();
+      if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return;
+      ws.lastMsgAt = t;
+      const entry = { type: 'img', name: ws.name || '访客', data, time: now() };
       room.history.push(entry);
       if (room.history.length > MAX_HISTORY) room.history.shift();
       roomBroadcast(room, entry);
