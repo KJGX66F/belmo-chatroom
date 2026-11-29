@@ -412,7 +412,6 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
 </div>
 <div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"><div id="zoomBar"><button id="zoomOut" title="缩小">－</button><button id="zoomReset" title="还原">100%</button><button id="zoomIn" title="放大">＋</button></div></div>
 <div id="reactBar"></div>
-<script src="/lame.min.js"></script>
 <script>
 var messagesEl = document.getElementById('messages');
 var countEl = document.getElementById('count');
@@ -1044,6 +1043,7 @@ function connect() {
       siteLoginEl.style.display = 'flex';
       siteErrEl.textContent = m.message;
     } else if (m.type === 'error') {
+      setJoinBusy(false);
       joinErrEl.textContent = m.message;
       if (m.message.indexOf('密码') >= 0) passwordInput.focus();
       joined = false;
@@ -1076,6 +1076,7 @@ function connect() {
       settings = m.settings || settings;
       announcements = m.announcements || [];
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
+      setJoinBusy(false);
       joinEl.style.display = 'none';
       titleEl.textContent = m.room + ' · 聊天室';
       requestSideRooms();
@@ -1219,6 +1220,11 @@ function connect() {
   };
 }
 
+function setJoinBusy(busy) {
+  var b = document.getElementById('joinBtn');
+  b.disabled = busy;
+  b.textContent = busy ? '连接中…' : '进入房间';
+}
 function doJoin() {
   myRoom = roomInput.value.trim();
   myPassword = passwordInput.value;
@@ -1229,6 +1235,7 @@ function doJoin() {
   localStorage.setItem('chat_room', myRoom);
   joinErrEl.textContent = '';
   kickedFlag = false;
+  setJoinBusy(true);
   if (ws && ws.readyState === 1 && authed) sendJoin();
   else { pendingJoin = true; if (!ws || ws.readyState > 1) connect(); }
 }
@@ -1405,7 +1412,7 @@ function doSiteLogin() {
   if (!pw) { siteErrEl.textContent = '请输入站点密码'; return; }
   localStorage.setItem('chat_site_pw', pw);
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'auth', password: pw }));
-  else connect();
+  else { siteErrEl.textContent = '正在连接服务器，请稍候…'; connect(); }
 }
 document.getElementById('siteLoginBtn').addEventListener('click', doSiteLogin);
 sitePasswordInput.addEventListener('keydown', function (e) {
@@ -1866,6 +1873,14 @@ function encodeWav(samples, sampleRate) {
   }
   return buffer;
 }
+function loadLame(cb) {
+  if (window.lamejs) { cb(true); return; }
+  var s = document.createElement('script');
+  s.src = '/lame.min.js';
+  s.onload = function () { cb(true); };
+  s.onerror = function () { cb(false); };
+  document.head.appendChild(s);
+}
 function encodeMp3(samples, sampleRate) {
   var encoder = new lamejs.Mp3Encoder(1, sampleRate, 32);
   var parts = [];
@@ -1898,15 +1913,17 @@ function blobToWavDataUrl(blob, cb) {
       src.start();
       return offline.startRendering().then(function (rendered) {
         var samples = rendered.getChannelData(0);
-        var outBlob = null;
-        if (window.lamejs && lamejs.Mp3Encoder) {
-          try { outBlob = encodeMp3(samples, targetRate); } catch (e) { outBlob = null; }
-        }
-        if (!outBlob) outBlob = new Blob([encodeWav(samples, targetRate)], { type: 'audio/wav' });
-        var reader = new FileReader();
-        reader.onload = function () { cb(reader.result); };
-        reader.onerror = function () { cb(null); };
-        reader.readAsDataURL(outBlob);
+        loadLame(function (ok) {
+          var outBlob = null;
+          if (ok && window.lamejs && lamejs.Mp3Encoder) {
+            try { outBlob = encodeMp3(samples, targetRate); } catch (e) { outBlob = null; }
+          }
+          if (!outBlob) outBlob = new Blob([encodeWav(samples, targetRate)], { type: 'audio/wav' });
+          var reader = new FileReader();
+          reader.onload = function () { cb(reader.result); };
+          reader.onerror = function () { cb(null); };
+          reader.readAsDataURL(outBlob);
+        });
       });
     });
   }).catch(function () { cb(null); });

@@ -42,6 +42,7 @@ const icon192 = fs.readFileSync(path.join(__dirname, 'public', 'icon-192.png'));
 const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
 const bgJpg = fs.readFileSync(path.join(__dirname, 'public', 'bg.jpg'));
 const lameJs = fs.readFileSync(path.join(__dirname, 'public', 'lame.min.js'));
+const lameJsGz = zlib.gzipSync(lameJs);
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -66,8 +67,13 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/png' });
     res.end(icon512);
   } else if (url === '/lame.min.js') {
-    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
-    res.end(lameJs);
+    if ((req.headers['accept-encoding'] || '').includes('gzip')) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=86400' });
+      res.end(lameJsGz);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+      res.end(lameJs);
+    }
   } else if (url === '/bg.jpg') {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
     res.end(bgJpg);
