@@ -355,6 +355,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
 </div>
 <div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"><div id="zoomBar"><button id="zoomOut" title="缩小">－</button><button id="zoomReset" title="还原">100%</button><button id="zoomIn" title="放大">＋</button></div></div>
 <div id="reactBar"></div>
+<script src="/lame.min.js"></script>
 <script>
 var messagesEl = document.getElementById('messages');
 var countEl = document.getElementById('count');
@@ -668,7 +669,7 @@ function buildBody(m) {
     return '';
   }
   if (m.type === 'voice') {
-    return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="none" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="/media/' + m.id + '?t=' + m.mediaToken + '&dl=1">下载</a></div></div>';
+    return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="metadata" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="/media/' + m.id + '?t=' + m.mediaToken + '&dl=1">下载</a></div></div>';
   }
   if (m.type === 'poll') {
     return '<div class="bubble">' + pollHtml(m) + '</div>';
@@ -679,14 +680,14 @@ function buildBody(m) {
     if (m.lazy) {
       var fn = (m.fileName || '').toLowerCase();
       if (/\.(mp4|webm|mov|m4v)$/.test(fn)) return '<div class="bubble">' + q + '<video class="vid" controls preload="none" src="/media/' + m.id + '?t=' + m.mediaToken + '"></video>' + card + '</div>';
-      if (/\.(mp3|wav|m4a|ogg|aac)$/.test(fn)) return '<div class="bubble">' + q + '<audio class="voice" controls preload="none" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio>' + card + '</div>';
+      if (/\.(mp3|wav|m4a|ogg|aac)$/.test(fn)) return '<div class="bubble">' + q + '<audio class="voice" controls preload="metadata" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio>' + card + '</div>';
       return '<div class="bubble">' + q + card + '</div>';
     }
     if ((m.data || '').indexOf('data:video/') === 0) {
       return '<div class="bubble">' + q + '<video class="vid" controls preload="none" src="/media/' + m.id + '?t=' + m.mediaToken + '"></video>' + card + '</div>';
     }
     if ((m.data || '').indexOf('data:audio/') === 0) {
-      return '<div class="bubble">' + q + '<audio class="voice" controls preload="none" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio>' + card + '</div>';
+      return '<div class="bubble">' + q + '<audio class="voice" controls preload="metadata" src="/media/' + m.id + '?t=' + m.mediaToken + '"></audio>' + card + '</div>';
     }
     if ((m.data || '').indexOf('data:image/') === 0) {
       return '<div class="bubble">' + q + '<img class="pic" loading="lazy" decoding="async" src="' + m.data + '" alt="图片">' + card + '</div>';
@@ -1645,7 +1646,7 @@ function startVoice() {
       var rawBlob = new Blob(voiceChunks, { type: (mediaRecorder.mimeType || 'audio/webm').split(';')[0] });
       blobToWavDataUrl(rawBlob, function (dataUrl) {
         if (!dataUrl) {
-          addSystem('语音转 WAV 失败，已按原格式（' + (rawBlob.type || '未知') + '）发送，部分设备可能播不了');
+          addSystem('语音转换失败，已按原格式（' + (rawBlob.type || '未知') + '）发送，部分设备可能播不了');
           var reader = new FileReader();
           reader.onload = function () { sendVoice(reader.result, dur); };
           reader.readAsDataURL(rawBlob);
@@ -1700,6 +1701,24 @@ function encodeWav(samples, sampleRate) {
   }
   return buffer;
 }
+function encodeMp3(samples, sampleRate) {
+  var encoder = new lamejs.Mp3Encoder(1, sampleRate, 32);
+  var parts = [];
+  var blockSize = 1152;
+  for (var i = 0; i < samples.length; i += blockSize) {
+    var chunk = samples.subarray(i, i + blockSize);
+    var int16 = new Int16Array(chunk.length);
+    for (var j = 0; j < chunk.length; j++) {
+      var s = Math.max(-1, Math.min(1, chunk[j]));
+      int16[j] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    var data = encoder.encodeBuffer(int16);
+    if (data.length) parts.push(data);
+  }
+  var end = encoder.flush();
+  if (end.length) parts.push(end);
+  return new Blob(parts, { type: 'audio/mpeg' });
+}
 function blobToWavDataUrl(blob, cb) {
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !window.OfflineAudioContext) { cb(null); return; }
@@ -1713,11 +1732,16 @@ function blobToWavDataUrl(blob, cb) {
       src.connect(offline.destination);
       src.start();
       return offline.startRendering().then(function (rendered) {
-        var wav = encodeWav(rendered.getChannelData(0), targetRate);
+        var samples = rendered.getChannelData(0);
+        var outBlob = null;
+        if (window.lamejs && lamejs.Mp3Encoder) {
+          try { outBlob = encodeMp3(samples, targetRate); } catch (e) { outBlob = null; }
+        }
+        if (!outBlob) outBlob = new Blob([encodeWav(samples, targetRate)], { type: 'audio/wav' });
         var reader = new FileReader();
         reader.onload = function () { cb(reader.result); };
         reader.onerror = function () { cb(null); };
-        reader.readAsDataURL(new Blob([wav], { type: 'audio/wav' }));
+        reader.readAsDataURL(outBlob);
       });
     });
   }).catch(function () { cb(null); });

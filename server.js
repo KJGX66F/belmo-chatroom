@@ -40,6 +40,7 @@ const manifestJson = fs.readFileSync(path.join(__dirname, 'public', 'manifest.js
 const icon192 = fs.readFileSync(path.join(__dirname, 'public', 'icon-192.png'));
 const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
 const bgJpg = fs.readFileSync(path.join(__dirname, 'public', 'bg.jpg'));
+const lameJs = fs.readFileSync(path.join(__dirname, 'public', 'lame.min.js'));
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -63,6 +64,9 @@ const server = http.createServer((req, res) => {
   } else if (url === '/icon-512.png') {
     res.writeHead(200, { 'Content-Type': 'image/png' });
     res.end(icon512);
+  } else if (url === '/lame.min.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+    res.end(lameJs);
   } else if (url === '/bg.jpg') {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
     res.end(bgJpg);
@@ -105,7 +109,8 @@ const server = http.createServer((req, res) => {
     if (req.url.includes('dl=1')) {
       const ext = m[1] === 'audio/wav' ? 'wav' : m[1] === 'audio/mp4' ? 'm4a' : m[1].startsWith('video/') ? 'mp4' : m[1].startsWith('audio/') ? 'mp3' : 'bin';
       const base = entry.type === 'voice' ? '语音' : 'media';
-      headers['Content-Disposition'] = 'attachment; filename="' + base + '.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(base + '.' + ext);
+      const asciiBase = entry.type === 'voice' ? 'voice' : 'media';
+      headers['Content-Disposition'] = 'attachment; filename="' + asciiBase + '.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(base + '.' + ext);
     }
     res.writeHead(200, headers);
     res.end(buf);
