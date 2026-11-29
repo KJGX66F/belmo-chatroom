@@ -71,7 +71,7 @@ header h1 { font-size: 17px; font-weight: 600; }
 #text { flex: 1; min-width: 0; background: #f0f0f0; border: none; color: #1b1b1b; border-radius: 999px; padding: 12px 16px; font-size: 15px; outline: none; }
 @media (max-width: 640px) {
   #inputbar { flex-wrap: wrap; padding: 8px 10px; gap: 4px; }
-  #text { flex: 1 1 calc(100% - 84px); order: 1; font-size: 16px; padding: 10px 14px; border-radius: 20px; }
+  #text { flex: 1 1 calc(100% - 64px); order: 1; font-size: 16px; padding: 10px 14px; border-radius: 20px; }
   #send { order: 2; padding: 10px 16px; }
   .toolbtn { order: 3; font-size: 18px; padding: 6px 7px; }
 }
@@ -231,8 +231,6 @@ body.dark .msg .quote { background: rgba(255,255,255,.08); }
 body.font-s .msg .bubble { font-size: 13px; }
 body.font-l .msg .bubble { font-size: 17px; }
 @media (min-width: 641px) {
-  body:not(.dark) { background: url(/bg.jpg) repeat; background-size: 894px 300px; }
-  header, #announceBar, #announcePanel, #adminPanel, #pinnedBar, #searchBar, #messages, #emojiPanel, #pollForm, #editBar, #typingBar, #replyBar, #inputbar { width: 100%; max-width: 980px; margin-left: auto; margin-right: auto; }
   .msg { max-width: 68%; }
   .msg .bubble { font-size: 16px; padding: 11px 15px; }
   body.font-s .msg .bubble { font-size: 14px; }
@@ -243,6 +241,52 @@ body.font-l .msg .bubble { font-size: 17px; }
   .msg video.vid { max-width: 360px; }
   .msg .bubble.stickerimg img { max-width: 200px; max-height: 200px; }
   #text { font-size: 16px; }
+}
+/* Telegram-style layout */
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#sidebar { display: none; background: #ffffff; border-right: 1px solid #e6e6e6; flex-direction: column; }
+#menuBtn { display: none; background: none; border: none; font-size: 20px; cursor: pointer; color: #3c3c3c; margin-right: 8px; padding: 2px 4px; }
+#sideHead { display: flex; gap: 8px; padding: 12px; }
+#sideSearch { flex: 1; min-width: 0; background: #f0f0f0; border: none; border-radius: 999px; padding: 9px 14px; font-size: 14px; outline: none; }
+#sideRefresh { background: #f0f0f0; border: none; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; font-size: 16px; flex: none; }
+#sideList { flex: 1; overflow-y: auto; padding: 0 8px; }
+.side-room { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; cursor: pointer; }
+.side-room:hover { background: #f5f5f5; }
+.side-room.active { background: #2c6bed; color: #ffffff; }
+.side-room .ava { width: 42px; height: 42px; border-radius: 50%; background: #b9d3a8; color: #3c5a2e; display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none; font-size: 17px; }
+.side-room.active .ava { background: #ffffff; }
+.side-room .nm { font-size: 15px; font-weight: 600; }
+.side-room .sub { font-size: 12px; color: #9a9a9a; }
+.side-room.active .sub { color: #dbeafe; }
+#sideNew { margin: 12px; background: #2c6bed; color: #ffffff; border: none; border-radius: 999px; padding: 11px; font-size: 15px; cursor: pointer; }
+#sideBackdrop { display: none; }
+#messages { background: url(/bg.jpg) repeat; background-size: 894px 300px; }
+.msg .bubble { background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.msg.mine .bubble { background: #dff5c0; color: #1b1b1b; }
+.msg.mine .bubble a { color: #2c6bed; }
+.msg.mine .copybtn { color: #757575; border-color: #d9d9d9; }
+.msg.mine .filecard a { color: #2c6bed; border-color: #d9d9d9; }
+.msg .meta { color: #5f7052; }
+.system, .dateline, .unread-line { background: rgba(255,255,255,.8); }
+#typingBar { background: transparent; color: #5f7052; }
+#inputbar { background: transparent; border-top: none; }
+#text { background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+#send { border-radius: 50%; width: 48px; height: 48px; padding: 0; flex: none; font-size: 13px; }
+body.dark .msg .bubble { box-shadow: none; }
+body.dark #sidebar { background: #17181c; border-right-color: #2c2d33; color: #f2f2f2; }
+body.dark #sideSearch, body.dark #sideRefresh { background: #2c2d33; color: #f2f2f2; }
+body.dark .side-room:hover { background: #22232a; }
+body.dark .side-room.active { background: #2c6bed; }
+body.dark #menuBtn { color: #d7d7de; }
+@media (min-width: 641px) {
+  body { flex-direction: row; }
+  #sidebar { display: flex; width: 320px; flex: none; }
+}
+@media (max-width: 640px) {
+  #menuBtn { display: inline-block; }
+  #sidebar { display: flex; position: fixed; left: 0; top: 0; bottom: 0; width: 280px; z-index: 40; transform: translateX(-100%); transition: transform .25s; box-shadow: 2px 0 12px rgba(0,0,0,.2); }
+  #sidebar.open { transform: none; }
+  #sideBackdrop.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 39; }
 }
 body.dark #searchBar, body.dark #pollForm { background: #17181c; border-top-color: #2c2d33; }
 body.dark #searchBar input, body.dark #pollForm input { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
@@ -256,8 +300,18 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
 </style>
 </head>
 <body>
+<aside id="sidebar">
+  <div id="sideHead">
+    <input id="sideSearch" placeholder="🔍 搜索房间">
+    <button id="sideRefresh" title="刷新房间列表">⟳</button>
+  </div>
+  <div id="sideList"></div>
+  <button id="sideNew">＋ 新房间</button>
+</aside>
+<div id="sideBackdrop"></div>
+<div id="main">
 <header>
-  <h1 id="title">实时聊天室</h1>
+  <button id="menuBtn" title="房间列表">☰</button><h1 id="title">实时聊天室</h1>
   <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="searchBtn" title="搜索消息">🔍</button><button id="exportBtn" title="导出聊天记录">⬇️</button><button id="fontBtn" title="字体大小">A</button><button id="themeBtn" title="深色/浅色">🌙</button><button id="leave">换房间</button></span>
 </header>
 <div id="pinnedBar"><span>📌</span><span class="txt" id="pinnedText"></span><button id="unpinBtn" style="display:none">取消置顶</button></div>
@@ -310,6 +364,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
   <button class="toolbtn" id="pollBtn" title="发起投票">📊</button>
   <textarea id="text" maxlength="500" rows="1" placeholder="输入消息，回车发送，Shift+回车换行（可粘贴图片/文件）"></textarea>
   <button id="send">发送</button>
+</div>
 </div>
 <div id="siteLogin">
   <div class="card">
@@ -1006,6 +1061,8 @@ function connect() {
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
       joinEl.style.display = 'none';
       titleEl.textContent = m.room + ' · 聊天室';
+      requestSideRooms();
+      renderSidebar();
       countEl.textContent = m.count;
       messagesEl.innerHTML = '';
       lastDate = '';
@@ -1111,6 +1168,8 @@ function connect() {
       renderBanned();
     } else if (m.type === 'roomList') {
       renderLobby(m.rooms || []);
+      sideRooms = m.rooms || [];
+      renderSidebar();
     } else if (m.type === 'deleted') {
       var el = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
       if (el) el.remove();
@@ -1544,6 +1603,67 @@ function renderLobby(rooms) {
   });
 }
 document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
+var sideRooms = [];
+function requestSideRooms() {
+  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms' }));
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sideBackdrop').classList.remove('show');
+}
+function renderSidebar() {
+  var el = document.getElementById('sideList');
+  if (!el) return;
+  var kw = (document.getElementById('sideSearch').value || '').trim().toLowerCase();
+  el.innerHTML = '';
+  var list = [];
+  if (joined && myRoom) list.push({ name: myRoom, count: membersCache.length, active: true });
+  sideRooms.forEach(function (r) {
+    if (joined && r.name === myRoom) return;
+    list.push({ name: r.name, count: r.count, active: false });
+  });
+  list.forEach(function (r) {
+    if (kw && r.name.toLowerCase().indexOf(kw) < 0) return;
+    var div = document.createElement('div');
+    div.className = 'side-room' + (r.active ? ' active' : '');
+    var ava = document.createElement('div');
+    ava.className = 'ava';
+    ava.textContent = r.name.slice(0, 1).toUpperCase();
+    var box = document.createElement('div');
+    var nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = r.name;
+    var sub = document.createElement('div');
+    sub.className = 'sub';
+    sub.textContent = r.active ? '当前房间 · 在线 ' + r.count + ' 人' : '在线 ' + r.count + ' 人';
+    box.appendChild(nm);
+    box.appendChild(sub);
+    div.appendChild(ava);
+    div.appendChild(box);
+    div.addEventListener('click', function () {
+      closeSidebar();
+      if (!r.active) location.href = '/?room=' + encodeURIComponent(r.name);
+    });
+    el.appendChild(div);
+  });
+  if (!el.children.length) {
+    var empty = document.createElement('div');
+    empty.className = 'sub';
+    empty.style.padding = '10px';
+    empty.textContent = kw ? '没有匹配的房间' : '暂无公开房间';
+    el.appendChild(empty);
+  }
+}
+document.getElementById('sideSearch').addEventListener('input', renderSidebar);
+document.getElementById('sideRefresh').addEventListener('click', requestSideRooms);
+document.getElementById('sideNew').addEventListener('click', function () { location.href = '/'; });
+document.getElementById('menuBtn').addEventListener('click', function () {
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('sideBackdrop').classList.add('show');
+  requestSideRooms();
+});
+document.getElementById('sideBackdrop').addEventListener('click', closeSidebar);
+setInterval(function () { if (joined) requestSideRooms(); }, 30000);
 var _afterAuth = afterAuth;
 afterAuth = function () { _afterAuth(); requestRooms(); };
 function hideMentionPopup() { document.getElementById('mentionPopup').style.display = 'none'; }
