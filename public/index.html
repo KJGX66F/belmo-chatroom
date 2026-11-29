@@ -98,6 +98,14 @@ header h1 { font-size: 17px; font-weight: 600; }
 #avatarPanel { display: none; flex-wrap: wrap; gap: 6px; }
 #avatarPanel button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); font-size: 20px; cursor: pointer; }
 #avatarPanel .up { font-size: 12px; width: auto; border-radius: 999px; padding: 0 12px; color: #c7d3e0; }
+#siteLogin { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; background: rgba(14,22,33,.94); }
+#siteLogin .card { background: rgba(23,33,43,.95); border: 1px solid rgba(255,255,255,.09); border-radius: 20px; padding: 26px; width: min(92vw, 360px); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+#siteLogin h2 { font-size: 19px; text-align: center; }
+#siteLogin label { font-size: 13px; color: #8fa3b8; }
+#siteLogin input { width: 100%; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #e8eef4; border-radius: 12px; padding: 11px 13px; font-size: 15px; margin-top: 4px; outline: none; }
+#siteLoginBtn { background: linear-gradient(135deg, #3a7bd5, #5b5bd6); color: #fff; border: none; border-radius: 999px; padding: 13px; font-size: 16px; cursor: pointer; margin-top: 4px; }
+#siteErr { color: #f87171; font-size: 13px; min-height: 16px; text-align: center; }
+#siteLogin .tip { font-size: 12px; color: #72879c; line-height: 1.6; }
 </style>
 </head>
 <body>
@@ -136,6 +144,18 @@ header h1 { font-size: 17px; font-weight: 600; }
   <input type="file" id="stickerInput" accept="image/*,.gif" style="display:none">
   <input id="text" maxlength="500" placeholder="输入消息，回车发送（可粘贴图片）">
   <button id="send">发送</button>
+</div>
+<div id="siteLogin">
+  <div class="card">
+    <h2>站点登录</h2>
+    <div>
+      <label>站点密码</label>
+      <input id="sitePassword" type="password" placeholder="输入站长设置的密码">
+    </div>
+    <button id="siteLoginBtn">进入</button>
+    <div id="siteErr"></div>
+    <div class="tip">这个聊天站设了访问密码，没有密码无法进入任何房间。</div>
+  </div>
 </div>
 <div id="join">
   <div class="card">
@@ -194,6 +214,13 @@ var announcePanel = document.getElementById('announcePanel');
 var announceInput = document.getElementById('announceInput');
 var ws = null;
 var joined = false;
+var needAuth = false;
+var authed = false;
+var pendingJoin = false;
+var kickedFlag = false;
+var siteLoginEl = document.getElementById('siteLogin');
+var sitePasswordInput = document.getElementById('sitePassword');
+var siteErrEl = document.getElementById('siteErr');
 var isOwner = false;
 var isAdmin = false;
 var canInvite = false;
@@ -521,17 +548,46 @@ function applySettings() {
   }
 }
 
+function sendJoin() {
+  var token = localStorage.getItem('chat_owner_' + myRoom) || '';
+  ws.send(JSON.stringify({ type: 'join', room: myRoom, password: myPassword, name: myName, avatar: myAvatar, ownerToken: token }));
+}
+
+function afterAuth() {
+  if (myRoom && (joined || pendingJoin)) {
+    pendingJoin = false;
+    sendJoin();
+  }
+}
+
 function connect() {
   var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(proto + '//' + location.host);
   ws.onopen = function () {
     statusEl.textContent = '';
-    var token = localStorage.getItem('chat_owner_' + myRoom) || '';
-    ws.send(JSON.stringify({ type: 'join', room: myRoom, password: myPassword, name: myName, avatar: myAvatar, ownerToken: token }));
   };
   ws.onmessage = function (ev) {
     var m = JSON.parse(ev.data);
-    if (m.type === 'error') {
+    if (m.type === 'hello') {
+      needAuth = !!m.needAuth;
+      if (!needAuth) {
+        authed = true;
+        afterAuth();
+      } else {
+        var savedPw = localStorage.getItem('chat_site_pw');
+        if (savedPw) ws.send(JSON.stringify({ type: 'auth', password: savedPw }));
+        else siteLoginEl.style.display = 'flex';
+      }
+    } else if (m.type === 'auth-ok') {
+      authed = true;
+      siteLoginEl.style.display = 'none';
+      siteErrEl.textContent = '';
+      afterAuth();
+    } else if (m.type === 'auth-error') {
+      localStorage.removeItem('chat_site_pw');
+      siteLoginEl.style.display = 'flex';
+      siteErrEl.textContent = m.message;
+    } else if (m.type === 'error') {
       joinErrEl.textContent = m.message;
       joined = false;
       if (ws) ws.close();
@@ -539,6 +595,7 @@ function connect() {
       addSystem(m.message);
     } else if (m.type === 'kicked') {
       joined = false;
+      kickedFlag = true;
       joinEl.style.display = 'flex';
       joinErrEl.textContent = '你已被移出房间';
       if (ws) ws.close();
@@ -586,7 +643,8 @@ function connect() {
     }
   };
   ws.onclose = function () {
-    if (joined) {
+    authed = false;
+    if (!kickedFlag && (joined || pendingJoin || needAuth)) {
       statusEl.textContent = '连接断开，3 秒后重连…';
       setTimeout(connect, 3000);
     }
@@ -602,7 +660,9 @@ function doJoin() {
   localStorage.setItem('chat_name', myName);
   localStorage.setItem('chat_room', myRoom);
   joinErrEl.textContent = '';
-  connect();
+  kickedFlag = false;
+  if (ws && ws.readyState === 1 && authed) sendJoin();
+  else { pendingJoin = true; if (!ws || ws.readyState > 1) connect(); }
 }
 
 function send() {
@@ -712,6 +772,18 @@ textInput.addEventListener('paste', function (e) {
 passwordInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') doJoin();
 });
+function doSiteLogin() {
+  var pw = sitePasswordInput.value;
+  if (!pw) { siteErrEl.textContent = '请输入站点密码'; return; }
+  localStorage.setItem('chat_site_pw', pw);
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'auth', password: pw }));
+  else connect();
+}
+document.getElementById('siteLoginBtn').addEventListener('click', doSiteLogin);
+sitePasswordInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') doSiteLogin();
+});
+connect();
 </script>
 </body>
 </html>

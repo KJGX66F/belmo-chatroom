@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
+const SITE_PASSWORD = process.env.SITE_PASSWORD || ''; // 站点密码：设置后没密码进不了任何房间；不设则公开
 const MAX_HISTORY = 50;      // 每间房内存里保留最近 50 条，新人进来能看到
 const MAX_TEXT = 500;        // 单条消息最长 500 字
 const MAX_NAME = 20;         // 昵称最长 20 字
@@ -112,14 +113,30 @@ function rateLimited(ws) {
 wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.uid = crypto.randomUUID();
+  ws.authed = !SITE_PASSWORD;
   ws.on('pong', () => { ws.isAlive = true; });
+  ws.send(JSON.stringify({ type: 'hello', needAuth: !!SITE_PASSWORD }));
 
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
 
+    if (msg.type === 'auth') {
+      if (SITE_PASSWORD && String(msg.password || '') === SITE_PASSWORD) {
+        ws.authed = true;
+        ws.send(JSON.stringify({ type: 'auth-ok' }));
+      } else {
+        ws.send(JSON.stringify({ type: 'auth-error', message: '站点密码不对' }));
+      }
+      return;
+    }
+
     if (msg.type === 'join') {
       if (ws.room) return; // 已加入，不重复处理
+      if (!ws.authed) {
+        ws.send(JSON.stringify({ type: 'error', message: '请先输入站点密码' }));
+        return;
+      }
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
       const password = String(msg.password || '').slice(0, MAX_PASSWORD);
       const name = String(msg.name || '').trim().slice(0, MAX_NAME) || '访客';
