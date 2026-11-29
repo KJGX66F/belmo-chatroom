@@ -100,7 +100,8 @@ const server = http.createServer((req, res) => {
     const headers = { 'Content-Type': m[1], 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' };
     if (req.url.includes('dl=1')) {
       const ext = m[1] === 'audio/wav' ? 'wav' : m[1] === 'audio/mp4' ? 'm4a' : m[1].startsWith('video/') ? 'mp4' : m[1].startsWith('audio/') ? 'mp3' : 'bin';
-      headers['Content-Disposition'] = 'attachment; filename="media.' + ext + '"';
+      const base = entry.type === 'voice' ? '语音' : 'media';
+      headers['Content-Disposition'] = 'attachment; filename="' + base + '.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(base + '.' + ext);
     }
     res.writeHead(200, headers);
     res.end(buf);
