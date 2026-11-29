@@ -1544,14 +1544,26 @@ var mediaRecorder = null;
 var voiceChunks = [];
 var voiceStart = 0;
 var voiceBtn = document.getElementById('voiceBtn');
+var voiceState = 'idle';
+var voiceTimer = null;
+function setVoiceBtn() {
+  voiceBtn.classList.toggle('recording', voiceState === 'recording');
+  voiceBtn.textContent = voiceState === 'pending' ? '⏳' : voiceState === 'recording' ? '🔴' : '🎤';
+  voiceBtn.title = voiceState === 'recording' ? '录音中，再点一次发送' : '点一下开始录音，再点一次发送';
+}
 function startVoice() {
   if (!navigator.mediaDevices || !window.MediaRecorder) { addSystem('这个浏览器不支持录音'); return; }
+  voiceState = 'pending';
+  setVoiceBtn();
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
     voiceChunks = [];
     mediaRecorder = new MediaRecorder(stream);
     mediaRecorder.ondataavailable = function (e) { if (e.data.size) voiceChunks.push(e.data); };
     mediaRecorder.onstop = function () {
       stream.getTracks().forEach(function (t) { t.stop(); });
+      clearTimeout(voiceTimer);
+      voiceState = 'idle';
+      setVoiceBtn();
       var dur = Math.max(1, Math.round((Date.now() - voiceStart) / 1000));
       var blob = new Blob(voiceChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
       if (blob.size > 1100 * 1024) { addSystem('语音太长了，控制在 1 分钟内'); return; }
@@ -1566,18 +1578,22 @@ function startVoice() {
     };
     mediaRecorder.start();
     voiceStart = Date.now();
-    voiceBtn.classList.add('recording');
-    voiceBtn.textContent = '🔴';
-  }).catch(function () { addSystem('麦克风没开，检查浏览器权限'); });
+    voiceState = 'recording';
+    setVoiceBtn();
+    voiceTimer = setTimeout(stopVoice, 60000);
+  }).catch(function () {
+    voiceState = 'idle';
+    setVoiceBtn();
+    addSystem('麦克风没开，检查浏览器权限');
+  });
 }
 function stopVoice() {
   if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
-  voiceBtn.classList.remove('recording');
-  voiceBtn.textContent = '🎤';
 }
-voiceBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); startVoice(); });
-voiceBtn.addEventListener('pointerup', stopVoice);
-voiceBtn.addEventListener('pointerleave', stopVoice);
+voiceBtn.addEventListener('click', function () {
+  if (voiceState === 'idle') startVoice();
+  else if (voiceState === 'recording') stopVoice();
+});
 
 var searchHits = [];
 var searchIdx = -1;

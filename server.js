@@ -429,7 +429,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'voice') {
       const data = String(msg.data || '');
-      if (!/^data:audio\/[a-z0-9.+-]+;base64,/i.test(data) || data.length > MAX_VOICE) return;
+      if (!/^data:audio\/[^;,]+(;[^;,]+)*;base64,/i.test(data) || data.length > MAX_VOICE) return;
       if (!ws.isOwner && !room.settings.allowFile) {
         ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文件' }));
         return;
