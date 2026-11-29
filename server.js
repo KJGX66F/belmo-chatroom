@@ -356,10 +356,6 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', message: '请先输入站点密码' }));
         return;
       }
-      if (ws.inviteRoom && String(msg.room || '').trim().slice(0, MAX_ROOM) !== ws.inviteRoom) {
-        ws.send(JSON.stringify({ type: 'error', message: '邀请链接只能进入指定房间，用站点密码登录后可自由切换' }));
-        return;
-      }
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
       const password = String(msg.password || '').trim().slice(0, MAX_PASSWORD);
       const name = String(msg.name || '').trim().slice(0, MAX_NAME) || '访客';
