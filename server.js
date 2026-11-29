@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
@@ -25,10 +26,16 @@ const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB�
 const MAX_ROOM_BYTES = 30 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
 const MAX_FILENAME = 80;     // 文件名最长 80 字
 const MAX_AVATAR = 40 * 1024; // 自定义头像图片 base64 上限约 40KB（前端压到 96px）
+const MAX_VOICE = 1500 * 1024; // 语音 base64 上限约 1.5MB
+const MAX_DESC = 100;        // 房间简介最长 100 字
+const EDIT_WINDOW = 5 * 60 * 1000; // 自己消息 5 分钟内可编辑
+const LAZY_DATA = 200 * 1024; // 历史里超过 200KB 的附件进房时不带数据，点开再取
 const MAX_ANNOUNCE = 200;    // 公告最长 200 字
 const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
+const indexGzip = zlib.gzipSync(indexHtml);
+const indexEtag = '"' + crypto.createHash('sha256').update(indexHtml).digest('hex').slice(0, 16) + '"';
 const manifestJson = fs.readFileSync(path.join(__dirname, 'public', 'manifest.json'));
 const icon192 = fs.readFileSync(path.join(__dirname, 'public', 'icon-192.png'));
 const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
@@ -36,8 +43,16 @@ const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/' || url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(indexHtml);
+    if (req.headers['if-none-match'] === indexEtag) {
+      res.writeHead(304, { ETag: indexEtag });
+      res.end();
+    } else if ((req.headers['accept-encoding'] || '').includes('gzip')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip', ETag: indexEtag, 'Cache-Control': 'no-cache' });
+      res.end(indexGzip);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ETag: indexEtag, 'Cache-Control': 'no-cache' });
+      res.end(indexHtml);
+    }
   } else if (url === '/manifest.json') {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     res.end(manifestJson);
@@ -90,7 +105,17 @@ function hashPw(pw) {
 
 function defaultSettings() {
   // 默认：可看历史，可发文本/图片/链接/文件，所有人可邀请；房主可逐项关掉
-  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all' };
+  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all', desc: '', slowMode: 0 };
+}
+
+function cleanReplyTo(msg) {
+  if (!msg.replyTo || typeof msg.replyTo !== 'object') return null;
+  const r = {
+    id: Number(msg.replyTo.id) || 0,
+    name: String(msg.replyTo.name || '').slice(0, MAX_NAME),
+    text: String(msg.replyTo.text || '').slice(0, 100),
+  };
+  return (r.name || r.text) ? r : null;
 }
 
 function canInviteOf(room, client) {
@@ -130,6 +155,7 @@ function sendMembers(room) {
 function pushHistory(room, entry) {
   entry.id = ++msgSeq;
   entry.date = todayStr();
+  entry.ts = Date.now();
   room.history.push(entry);
   while (room.history.length > MAX_HISTORY) room.history.shift();
   let bytes = room.history.reduce((s, e) => s + (e.data ? e.data.length : 0), 0);
@@ -199,9 +225,13 @@ async function fetchPreview(url) {
   return result;
 }
 
-function rateLimited(ws) {
+function rateLimited(ws, room) {
   const t = Date.now();
-  if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return true;
+  let interval = MIN_INTERVAL;
+  if (room && !ws.isOwner && !ws.isAdmin && room.settings.slowMode > 0) {
+    interval = Math.max(interval, room.settings.slowMode * 1000);
+  }
+  if (ws.lastMsgAt && t - ws.lastMsgAt < interval) return true;
   ws.lastMsgAt = t;
   return false;
 }
@@ -296,7 +326,7 @@ wss.on('connection', (ws) => {
         type: 'welcome',
         room: roomName,
         count: room.members.size,
-        history: room.settings.showHistory ? room.history : [],
+        history: room.settings.showHistory ? room.history.map((e) => (e.data && e.data.length > LAZY_DATA ? { ...e, data: '', lazy: true } : e)) : [],
         settings: room.settings,
         isOwner,
         isAdmin: ws.isAdmin,
@@ -340,17 +370,8 @@ wss.on('connection', (ws) => {
           return;
         }
       }
-      if (rateLimited(ws)) return;
-      let replyTo = null;
-      if (msg.replyTo && typeof msg.replyTo === 'object') {
-        replyTo = {
-          id: Number(msg.replyTo.id) || 0,
-          name: String(msg.replyTo.name || '').slice(0, MAX_NAME),
-          text: String(msg.replyTo.text || '').slice(0, 100),
-        };
-        if (!replyTo.name && !replyTo.text) replyTo = null;
-      }
-      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo });
+      if (rateLimited(ws, room)) return;
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo: cleanReplyTo(msg) });
       roomBroadcast(room, entry);
       // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过）
       const urlMatch = text.match(/https?:\/\/[^\s<]+/);
@@ -373,8 +394,8 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送图片' }));
         return;
       }
-      if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now() });
+      if (rateLimited(ws, room)) return;
+      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg) });
       roomBroadcast(room, entry);
       return;
     }
@@ -386,8 +407,8 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送图片' }));
         return;
       }
-      if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now() });
+      if (rateLimited(ws, room)) return;
+      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg) });
       roomBroadcast(room, entry);
       return;
     }
@@ -400,9 +421,68 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文件' }));
         return;
       }
-      if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', avatar: ws.avatar || '', fileName, data, time: now() });
+      if (rateLimited(ws, room)) return;
+      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', avatar: ws.avatar || '', fileName, data, time: now(), replyTo: cleanReplyTo(msg) });
       roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'voice') {
+      const data = String(msg.data || '');
+      if (!/^data:audio\/[a-z0-9.+-]+;base64,/i.test(data) || data.length > MAX_VOICE) return;
+      if (!ws.isOwner && !room.settings.allowFile) {
+        ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文件' }));
+        return;
+      }
+      if (rateLimited(ws, room)) return;
+      const duration = Math.min(120, Math.max(1, Math.round(Number(msg.duration) || 1)));
+      const entry = pushHistory(room, { type: 'voice', name: ws.name || '访客', avatar: ws.avatar || '', data, duration, time: now(), replyTo: cleanReplyTo(msg) });
+      roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'edit') {
+      const entry = room.history.find((e) => e.id === msg.msgId);
+      if (!entry || entry.type !== 'msg' || entry.name !== ws.name) return;
+      if (Date.now() - (entry.ts || 0) > EDIT_WINDOW) return;
+      const text = String(msg.text || '').trim().slice(0, MAX_TEXT);
+      if (!text) return;
+      entry.text = text;
+      entry.edited = true;
+      roomBroadcast(room, { type: 'edited', msgId: entry.id, text });
+      return;
+    }
+
+    if (msg.type === 'poll') {
+      const question = String(msg.question || '').trim().slice(0, 100);
+      const options = (Array.isArray(msg.options) ? msg.options : []).map((o) => String(o || '').trim().slice(0, 50)).filter(Boolean).slice(0, 6);
+      if (!question || options.length < 2) return;
+      if (rateLimited(ws, room)) return;
+      const entry = pushHistory(room, { type: 'poll', name: ws.name || '访客', avatar: ws.avatar || '', question, options, votes: {}, time: now() });
+      roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'vote') {
+      const entry = room.history.find((e) => e.id === msg.msgId);
+      if (!entry || entry.type !== 'poll') return;
+      const opt = Number(msg.option);
+      if (!Number.isInteger(opt) || opt < 0 || opt >= entry.options.length) return;
+      entry.votes = entry.votes || {};
+      for (const k of Object.keys(entry.votes)) {
+        entry.votes[k] = entry.votes[k].filter((n) => n !== ws.name);
+        if (!entry.votes[k].length) delete entry.votes[k];
+      }
+      entry.votes[opt] = entry.votes[opt] || [];
+      entry.votes[opt].push(ws.name);
+      roomBroadcast(room, { type: 'pollUpdate', msgId: entry.id, votes: entry.votes });
+      return;
+    }
+
+    if (msg.type === 'fetchData') {
+      const entry = room.history.find((e) => e.id === msg.msgId);
+      if (!entry || !entry.data) return;
+      ws.send(JSON.stringify({ type: 'data', msgId: entry.id, data: entry.data }));
       return;
     }
 
@@ -539,6 +619,8 @@ wss.on('connection', (ws) => {
         if (k in s) room.settings[k] = !!s[k];
       }
       if (s.inviteMode === 'all' || s.inviteMode === 'admins') room.settings.inviteMode = s.inviteMode;
+      if (typeof s.desc === 'string') room.settings.desc = s.desc.trim().slice(0, MAX_DESC);
+      if ([0, 3, 5, 10, 30].includes(Number(s.slowMode))) room.settings.slowMode = Number(s.slowMode);
       roomBroadcast(room, { type: 'settings', settings: room.settings });
       for (const client of room.members) sendRole(room, client);
       roomBroadcast(room, { type: 'system', text: '房主更新了房间设置', count: room.members.size });
