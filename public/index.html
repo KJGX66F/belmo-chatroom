@@ -68,7 +68,13 @@ header h1 { font-size: 17px; font-weight: 600; }
 #inputbar { background: #ffffff; padding: 12px 16px; display: flex; gap: 8px; border-top: 1px solid #e6e6e6; align-items: center; }
 .toolbtn { background: none; border: none; border-radius: 999px; font-size: 20px; padding: 8px 9px; cursor: pointer; }
 .toolbtn:disabled { opacity: 0.35; cursor: not-allowed; }
-#text { flex: 1; background: #f0f0f0; border: none; color: #1b1b1b; border-radius: 999px; padding: 12px 16px; font-size: 15px; outline: none; }
+#text { flex: 1; min-width: 0; background: #f0f0f0; border: none; color: #1b1b1b; border-radius: 999px; padding: 12px 16px; font-size: 15px; outline: none; }
+@media (max-width: 640px) {
+  #inputbar { flex-wrap: wrap; padding: 8px 10px; gap: 4px; }
+  #text { flex: 1 1 calc(100% - 84px); order: 1; font-size: 16px; padding: 10px 14px; border-radius: 20px; }
+  #send { order: 2; padding: 10px 16px; }
+  .toolbtn { order: 3; font-size: 18px; padding: 6px 7px; }
+}
 #send { background: #2c6bed; color: #fff; border: none; border-radius: 999px; padding: 11px 22px; font-size: 15px; cursor: pointer; }
 #send:active { opacity: .85; }
 #status { font-size: 12px; color: #d97706; }
