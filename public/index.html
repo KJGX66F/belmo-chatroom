@@ -650,7 +650,7 @@ function buildBody(m) {
   if (m.type === 'voice') {
     if (m.lazy) return '<div class="bubble">' + q + '<div class="lazyph">🎤 点击加载语音（' + (m.duration || 1) + '秒）</div></div>';
     var vext = (m.data || '').indexOf('data:audio/wav') === 0 ? 'wav' : (m.data || '').indexOf('data:audio/mp4') === 0 ? 'm4a' : (m.data || '').indexOf('data:audio/ogg') === 0 ? 'ogg' : 'webm';
-    return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="none" src="' + m.data + '"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="' + m.data + '" download="语音.' + vext + '">下载</a></div></div>';
+    return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="none"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="' + m.data + '" download="语音.' + vext + '">下载</a></div></div>';
   }
   if (m.type === 'poll') {
     return '<div class="bubble">' + pollHtml(m) + '</div>';
@@ -660,10 +660,10 @@ function buildBody(m) {
     var card = '<div class="filecard"><span>📄 ' + esc(m.fileName || '文件') + (m.lazy ? '' : '（约 ' + kb + ' KB）') + '</span><a href="' + (m.lazy ? 'javascript:void(0)' : m.data) + '" download="' + esc(m.fileName || '文件') + '"' + (m.lazy ? ' data-lazyfile="1"' : '') + '>下载</a></div>';
     if (m.lazy) return '<div class="bubble">' + q + card + '</div>';
     if ((m.data || '').indexOf('data:video/') === 0) {
-      return '<div class="bubble">' + q + '<video class="vid" controls preload="none" src="' + m.data + '"></video>' + card + '</div>';
+      return '<div class="bubble">' + q + '<video class="vid" controls preload="none"></video>' + card + '</div>';
     }
     if ((m.data || '').indexOf('data:audio/') === 0) {
-      return '<div class="bubble">' + q + '<audio class="voice" controls preload="none" src="' + m.data + '"></audio>' + card + '</div>';
+      return '<div class="bubble">' + q + '<audio class="voice" controls preload="none"></audio>' + card + '</div>';
     }
     if ((m.data || '').indexOf('data:image/') === 0) {
       return '<div class="bubble">' + q + '<img class="pic" loading="lazy" decoding="async" src="' + m.data + '" alt="图片">' + card + '</div>';
@@ -700,17 +700,35 @@ function bindPoll(div, m) {
   });
 }
 
+function setBlobSrc(el, dataUrl) {
+  if (!el || !dataUrl) return;
+  try {
+    var comma = dataUrl.indexOf(',');
+    var mime = dataUrl.slice(5, comma).split(';')[0] || 'application/octet-stream';
+    var bin = atob(dataUrl.slice(comma + 1));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    el.src = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch (e) {
+    el.src = dataUrl;
+  }
+}
 function bindMedia(div, m) {
   var au = div.querySelector('audio.voice');
-  if (au) au.addEventListener('loadedmetadata', function () {
-    if (au.duration === Infinity) {
-      au.currentTime = 1e101;
-      au.addEventListener('timeupdate', function fix() {
-        au.removeEventListener('timeupdate', fix);
-        au.currentTime = 0;
-      });
-    }
-  });
+  if (au) {
+    setBlobSrc(au, m.data);
+    au.addEventListener('loadedmetadata', function () {
+      if (au.duration === Infinity) {
+        au.currentTime = 1e101;
+        au.addEventListener('timeupdate', function fix() {
+          au.removeEventListener('timeupdate', fix);
+          au.currentTime = 0;
+        });
+      }
+    });
+  }
+  var vid = div.querySelector('video.vid');
+  if (vid) setBlobSrc(vid, m.data);
   var img = div.querySelector('img.pic, .stickerimg img');
   if (img) img.addEventListener('click', function () { openLightbox(m.data); });
   var lz = div.querySelector('.lazyph');
