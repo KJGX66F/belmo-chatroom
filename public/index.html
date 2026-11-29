@@ -329,6 +329,8 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <div class="tip">房间不存在会自动创建，创建者就是房主，密码就是这间房的锁；房间已存在则要输对密码才能进。人走光后房间删除，名字释放。</div>
   </div>
 </div>
+<div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"><div id="zoomBar"><button id="zoomOut" title="缩小">－</button><button id="zoomReset" title="还原">100%</button><button id="zoomIn" title="放大">＋</button></div></div>
+<div id="reactBar"></div>
 <script>
 var messagesEl = document.getElementById('messages');
 var countEl = document.getElementById('count');
@@ -1700,7 +1702,5 @@ document.getElementById('editCancel').addEventListener('click', function () {
 });
 connect();
 </script>
-<div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"><div id="zoomBar"><button id="zoomOut" title="缩小">－</button><button id="zoomReset" title="还原">100%</button><button id="zoomIn" title="放大">＋</button></div></div>
-<div id="reactBar"></div>
 </body>
 </html>
