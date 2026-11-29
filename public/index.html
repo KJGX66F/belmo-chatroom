@@ -326,6 +326,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <label><input type="checkbox" id="setFile"> 允许文件</label>
     <label>邀请权限 <select id="setInviteMode"><option value="all">所有人</option><option value="admins">仅房主和管理员</option></select></label>
     <label>慢速模式 <select id="setSlowMode"><option value="0">关</option><option value="3">3秒</option><option value="5">5秒</option><option value="10">10秒</option><option value="30">30秒</option></select></label>
+    <label>空房保留 <select id="setKeepDays"><option value="7">7天</option><option value="30">30天</option><option value="custom">自定义</option></select><input id="setKeepCustom" type="number" min="1" max="3650" style="display:none;width:70px" placeholder="天数"></label>
     <label>房间简介 <input id="setDesc" maxlength="100" placeholder="新人进来先看到这句话"></label>
   </div>
   <div id="announceRow">
@@ -985,6 +986,11 @@ function applySettings() {
   document.getElementById('setFile').checked = settings.allowFile;
   document.getElementById('setInviteMode').value = settings.inviteMode || 'all';
   document.getElementById('setSlowMode').value = String(settings.slowMode || 0);
+  var kd = settings.keepDays || 7;
+  var kdSel = document.getElementById('setKeepDays');
+  var kdCustom = document.getElementById('setKeepCustom');
+  if (kd === 7 || kd === 30) { kdSel.value = String(kd); kdCustom.style.display = 'none'; }
+  else { kdSel.value = 'custom'; kdCustom.style.display = ''; kdCustom.value = kd; }
   document.getElementById('setDesc').value = settings.desc || '';
   if (!isOwner) {
     document.getElementById('imgBtn').disabled = !settings.allowImage;
@@ -1296,6 +1302,9 @@ function handleFile(file) {
 }
 
 function pushSettings() {
+  var kdSel = document.getElementById('setKeepDays');
+  var keepDaysVal = kdSel.value === 'custom' ? Number(document.getElementById('setKeepCustom').value) : Number(kdSel.value);
+  if (!(keepDaysVal >= 1 && keepDaysVal <= 3650)) keepDaysVal = 7;
   settings = {
     showHistory: document.getElementById('setHistory').checked,
     allowText: document.getElementById('setText').checked,
@@ -1304,6 +1313,7 @@ function pushSettings() {
     allowFile: document.getElementById('setFile').checked,
     inviteMode: document.getElementById('setInviteMode').value,
     slowMode: Number(document.getElementById('setSlowMode').value),
+    keepDays: keepDaysVal,
     desc: document.getElementById('setDesc').value
   };
   ws.send(JSON.stringify({ type: 'settings', settings: settings }));
@@ -1334,8 +1344,11 @@ document.getElementById('announceBtn').addEventListener('click', function () {
   ws.send(JSON.stringify({ type: 'announce', text: text }));
   announceInput.value = '';
 });
-['setHistory', 'setText', 'setImage', 'setLink', 'setFile', 'setInviteMode', 'setSlowMode', 'setDesc'].forEach(function (id) {
+['setHistory', 'setText', 'setImage', 'setLink', 'setFile', 'setInviteMode', 'setSlowMode', 'setDesc', 'setKeepDays', 'setKeepCustom'].forEach(function (id) {
   document.getElementById(id).addEventListener('change', pushSettings);
+});
+document.getElementById('setKeepDays').addEventListener('change', function () {
+  document.getElementById('setKeepCustom').style.display = this.value === 'custom' ? '' : 'none';
 });
 document.getElementById('emojiBtn').addEventListener('click', function () {
   emojiPanel.style.display = emojiPanel.style.display === 'block' ? 'none' : 'block';

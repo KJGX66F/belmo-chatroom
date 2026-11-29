@@ -155,7 +155,7 @@ function hashPw(pw) {
 
 function defaultSettings() {
   // 默认：可看历史，可发文本/图片/链接/文件，所有人可邀请；房主可逐项关掉
-  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all', desc: '', slowMode: 0 };
+  return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all', desc: '', slowMode: 0, keepDays: 7 };
 }
 
 function cleanMentions(msg) {
@@ -429,6 +429,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
+      sweepExpiredRooms();
       const list = [...rooms.entries()]
         .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
         .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash }));
@@ -704,6 +705,8 @@ wss.on('connection', (ws) => {
       if (s.inviteMode === 'all' || s.inviteMode === 'admins') room.settings.inviteMode = s.inviteMode;
       if (typeof s.desc === 'string') room.settings.desc = s.desc.trim().slice(0, MAX_DESC);
       if ([0, 3, 5, 10, 30].includes(Number(s.slowMode))) room.settings.slowMode = Number(s.slowMode);
+      const kd = Number(s.keepDays);
+      if (kd >= 1 && kd <= 3650) room.settings.keepDays = Math.floor(kd);
       roomBroadcast(room, { type: 'settings', settings: room.settings });
       for (const client of room.members) sendRole(room, client);
       roomBroadcast(room, { type: 'system', text: '房主更新了房间设置', count: room.members.size });
@@ -725,6 +728,17 @@ wss.on('connection', (ws) => {
     }
   });
 });
+
+// 空房过期清理：每小时扫一次，空房超过房主设定的保留天数（默认 7 天）就删除；有人进房/发言即续期
+function sweepExpiredRooms() {
+  const now = Date.now();
+  for (const [name, r] of rooms) {
+    if (r.members.size === 0 && now - (r.lastActive || 0) > (r.settings.keepDays || 7) * 86400000) {
+      rooms.delete(name);
+    }
+  }
+}
+setInterval(sweepExpiredRooms, 3600000);
 
 // 心跳：每 30 秒 ping 一次，断掉没响应的连接
 setInterval(() => {
