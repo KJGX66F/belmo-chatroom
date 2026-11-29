@@ -1665,8 +1665,11 @@ function renderSidebar() {
   el.innerHTML = '';
   var list = [];
   if (joined && myRoom) list.push({ name: myRoom, count: membersCache.length, active: true });
+  var recentSet = {};
+  recentRooms().forEach(function (n) { recentSet[n] = true; });
   sideRooms.forEach(function (r) {
     if (joined && r.name === myRoom) return;
+    if (!recentSet[r.name]) return; // 侧栏只显示自己进过的房间
     list.push({ name: r.name, count: r.count, locked: !!r.locked, active: false });
   });
   recentRooms().forEach(function (n) {
