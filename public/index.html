@@ -197,6 +197,8 @@ body.dark .msg .quote { background: rgba(255,255,255,.08); }
 .msg.search-current .bubble { outline: 3px solid #dc2626; }
 .unread-line { align-self: center; font-size: 12px; color: #dc2626; background: #fde8e8; padding: 4px 14px; border-radius: 999px; }
 .msg .edited-mark { font-size: 11px; color: #b0b0b0; margin-left: 6px; }
+.msg .mentionline { font-size: 13px; color: #2c6bed; margin-bottom: 4px; font-weight: 600; }
+.msg.mine .mentionline { color: #cfe0ff; }
 .msg .voicebox { display: flex; align-items: center; gap: 8px; }
 .msg audio.voice { height: 36px; max-width: 240px; }
 .msg .voicedur { font-size: 12px; color: #9a9a9a; }
@@ -453,6 +455,8 @@ function renderStickers() {
       if (ws && ws.readyState === 1) {
         var payload = { type: 'sticker', data: data };
         if (replyTarget) payload.replyTo = replyTarget;
+        var mentions = takeMentions();
+        if (mentions) payload.mentions = mentions;
         ws.send(JSON.stringify(payload));
         clearReply();
       }
@@ -623,8 +627,12 @@ function previewCardHtml(p) {
     + '<div class="lc-domain">' + esc(p.domain || '') + '</div></div></a>';
 }
 
+function mentionLine(m) {
+  if (!m.mentions || !m.mentions.length) return '';
+  return '<div class="mentionline">' + m.mentions.map(function (n) { return '@' + esc(n); }).join(' ') + '</div>';
+}
 function buildBody(m) {
-  var q = quoteHtml(m.replyTo);
+  var q = quoteHtml(m.replyTo) + mentionLine(m);
   if (m.type === 'img') {
     if (m.lazy) return '<div class="bubble">' + q + '<div class="lazyph">🖼️ 点击加载图片</div></div>';
     if (/^data:image\/(jpeg|png|gif|webp);base64,/.test(m.data || '')) {
@@ -747,9 +755,10 @@ function addMsg(m) {
   var div = document.createElement('div');
   div.className = 'msg' + (m.name === myName ? ' mine' : '') + (grouped ? ' grouped' : '');
   if (m.id) div.dataset.id = m.id;
-  if (m.name !== myName && m.text && m.text.indexOf('@' + myName) >= 0) {
+  var isMentioned = m.name !== myName && ((m.mentions && m.mentions.indexOf(myName) >= 0) || (m.text && m.text.indexOf('@' + myName) >= 0));
+  if (isMentioned) {
     div.classList.add('mentioned');
-    if (document.hidden) { ding(); notifyMe(m.name + ' @了你：' + m.text.slice(0, 60)); }
+    if (document.hidden) { ding(); notifyMe(m.name + ' @了你' + (m.text ? '：' + m.text.slice(0, 60) : '（语音/图片）')); }
   } else if (m.name !== myName && document.hidden && joined) {
     ding();
   }
@@ -1177,6 +1186,8 @@ function handleImage(file) {
       if (data.length > 450 * 1024) data = canvas.toDataURL('image/jpeg', 0.45);
       var payload = { type: 'img', data: data };
       if (replyTarget) payload.replyTo = replyTarget;
+      var mentions = takeMentions();
+      if (mentions) payload.mentions = mentions;
       ws.send(JSON.stringify(payload));
       clearReply();
     };
@@ -1192,6 +1203,8 @@ function handleFile(file) {
   reader.onload = function () {
     var payload = { type: 'file', fileName: file.name, data: reader.result };
     if (replyTarget) payload.replyTo = replyTarget;
+    var mentions = takeMentions();
+    if (mentions) payload.mentions = mentions;
     ws.send(JSON.stringify(payload));
     clearReply();
   };
@@ -1510,6 +1523,25 @@ document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
 var _afterAuth = afterAuth;
 afterAuth = function () { _afterAuth(); requestRooms(); };
 function hideMentionPopup() { document.getElementById('mentionPopup').style.display = 'none'; }
+function extractMentions() {
+  var v = textInput.value;
+  var names = membersCache.map(function (mm) { return mm.name; });
+  var found = [];
+  var re = /@([^\s@]+)/g;
+  var match;
+  while ((match = re.exec(v)) !== null) {
+    if (names.indexOf(match[1]) >= 0 && found.indexOf(match[1]) < 0) found.push(match[1]);
+  }
+  return found.length ? found : null;
+}
+function takeMentions() {
+  var mentions = extractMentions();
+  if (mentions) {
+    var rest = textInput.value.replace(/@[^\s@]+/g, '').trim();
+    if (!rest) { textInput.value = ''; autoGrow(); }
+  }
+  return mentions;
+}
 function insertMention(name) {
   var v = textInput.value;
   textInput.value = v + (v && v.slice(-1) !== ' ' ? ' ' : '') + '@' + name + ' ';
@@ -1616,6 +1648,8 @@ function stopVoice() {
 function sendVoice(data, dur) {
   var payload = { type: 'voice', data: data, duration: dur };
   if (replyTarget) payload.replyTo = replyTarget;
+  var mentions = takeMentions();
+  if (mentions) payload.mentions = mentions;
   ws.send(JSON.stringify(payload));
   clearReply();
 }

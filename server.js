@@ -29,7 +29,7 @@ const MAX_AVATAR = 40 * 1024; // 自定义头像图片 base64 上限约 40KB（�
 const MAX_VOICE = 3 * 1024 * 1024; // 语音 base64 上限约 3MB（WAV 格式）
 const MAX_DESC = 100;        // 房间简介最长 100 字
 const EDIT_WINDOW = 5 * 60 * 1000; // 自己消息 5 分钟内可编辑
-const LAZY_DATA = 200 * 1024; // 历史里超过 200KB 的附件进房时不带数据，点开再取
+const LAZY_DATA = 50 * 1024; // 历史里超过 50KB 的附件进房时不带数据，点开再取（进房更快）
 const MAX_ANNOUNCE = 200;    // 公告最长 200 字
 const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
 
@@ -106,6 +106,12 @@ function hashPw(pw) {
 function defaultSettings() {
   // 默认：可看历史，可发文本/图片/链接/文件，所有人可邀请；房主可逐项关掉
   return { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all', desc: '', slowMode: 0 };
+}
+
+function cleanMentions(msg) {
+  if (!Array.isArray(msg.mentions)) return null;
+  const list = msg.mentions.map((n) => String(n || '').slice(0, MAX_NAME)).filter(Boolean).slice(0, 5);
+  return list.length ? list : null;
 }
 
 function cleanReplyTo(msg) {
@@ -371,7 +377,7 @@ wss.on('connection', (ws) => {
         }
       }
       if (rateLimited(ws, room)) return;
-      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo: cleanReplyTo(msg) });
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
       // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过）
       const urlMatch = text.match(/https?:\/\/[^\s<]+/);
@@ -395,7 +401,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws, room)) return;
-      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg) });
+      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
       return;
     }
@@ -408,7 +414,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws, room)) return;
-      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg) });
+      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
       return;
     }
@@ -422,7 +428,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws, room)) return;
-      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', avatar: ws.avatar || '', fileName, data, time: now(), replyTo: cleanReplyTo(msg) });
+      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', avatar: ws.avatar || '', fileName, data, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
       return;
     }
@@ -436,7 +442,7 @@ wss.on('connection', (ws) => {
       }
       if (rateLimited(ws, room)) return;
       const duration = Math.min(120, Math.max(1, Math.round(Number(msg.duration) || 1)));
-      const entry = pushHistory(room, { type: 'voice', name: ws.name || '访客', avatar: ws.avatar || '', data, duration, time: now(), replyTo: cleanReplyTo(msg) });
+      const entry = pushHistory(room, { type: 'voice', name: ws.name || '访客', avatar: ws.avatar || '', data, duration, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
       return;
     }
