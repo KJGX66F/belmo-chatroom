@@ -569,6 +569,8 @@ function addMsg(m) {
     var card = '<div class="filecard"><span>📄 ' + esc(m.fileName || '文件') + '（约 ' + kb + ' KB）</span><a href="' + m.data + '" download="' + esc(m.fileName || '文件') + '">下载</a></div>';
     if ((m.data || '').indexOf('data:video/') === 0) {
       body = '<div class="bubble"><video class="vid" controls src="' + m.data + '"></video>' + card + '</div>';
+    } else if ((m.data || '').indexOf('data:image/') === 0) {
+      body = '<div class="bubble"><img class="pic" src="' + m.data + '" alt="图片">' + card + '</div>';
     } else {
       body = '<div class="bubble">' + card + '</div>';
     }
