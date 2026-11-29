@@ -585,7 +585,7 @@ function addMsg(m) {
   var delBtn = (isAdmin && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
   var actBtns = m.id ? '<button class="actbtn reply" title="引用回复">回复</button><button class="actbtn react" title="表情回应">😊</button>' + (isAdmin ? '<button class="actbtn pin" title="置顶这条">置顶</button>' : '') : '';
   div.innerHTML = '<div class="meta">' + avatarHtml(m.name, m.avatar) + esc(m.name) + ' · ' + esc(m.time) + actBtns + delBtn + '</div>' + body;
-  var img = div.querySelector('img.pic');
+  var img = div.querySelector('img.pic, .stickerimg img');
   if (img) img.addEventListener('click', function () { openLightbox(m.data); });
   var del = div.querySelector('.del');
   if (del) del.addEventListener('click', function () {
