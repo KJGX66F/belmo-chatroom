@@ -1,0 +1,1 @@
+{"dependencies":{"ws":"^8.18.0"},"description":"实时聊天室：Node.js + WebSocket，一键部署到 Belmo 免费主机","engines":{"node":">=18"},"main":"server.js","name":"belmo-chatroom","scripts":{"start":"node server.js"},"version":"1.0.0"}
