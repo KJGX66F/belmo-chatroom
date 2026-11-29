@@ -24,6 +24,7 @@ const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端�
 const MAX_FILE = 4 * 1024 * 1024; // 文件/视频 base64 字符串上限约 4MB（约 3MB 文件）
 const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB（含 GIF）
 const MAX_ROOM_BYTES = 30 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
+const MAX_TOTAL_BYTES = 200 * 1024 * 1024; // 所有房间附件总占用上限约 200MB（免费档 512MB 内存，防爆）
 const MAX_FILENAME = 80;     // 文件名最长 80 字
 const MAX_AVATAR = 40 * 1024; // 自定义头像图片 base64 上限约 40KB（前端压到 96px）
 const MAX_VOICE = 3 * 1024 * 1024; // 语音 base64 上限约 3MB（WAV 格式）
@@ -223,6 +224,18 @@ function pushHistory(room, entry) {
   while (bytes > MAX_ROOM_BYTES && room.history.length > 1) {
     const removed = room.history.shift();
     bytes -= removed.data ? removed.data.length : 0;
+  }
+  // 全局附件上限：超了从最旧的消息开始删（跨房间）
+  let total = 0;
+  for (const r of rooms.values()) for (const e of r.history) if (e.data) total += e.data.length;
+  while (total > MAX_TOTAL_BYTES) {
+    let oldestRoom = null, oldestTs = Infinity;
+    for (const r of rooms.values()) {
+      if (r.history.length > 1 && (r.history[0].ts || 0) < oldestTs) { oldestTs = r.history[0].ts || 0; oldestRoom = r; }
+    }
+    if (!oldestRoom) break;
+    const removed = oldestRoom.history.shift();
+    if (removed.data) total -= removed.data.length;
   }
   return entry;
 }
