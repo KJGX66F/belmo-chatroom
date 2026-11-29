@@ -39,6 +39,7 @@ const indexEtag = '"' + crypto.createHash('sha256').update(indexHtml).digest('he
 const manifestJson = fs.readFileSync(path.join(__dirname, 'public', 'manifest.json'));
 const icon192 = fs.readFileSync(path.join(__dirname, 'public', 'icon-192.png'));
 const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
+const bgJpg = fs.readFileSync(path.join(__dirname, 'public', 'bg.jpg'));
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -62,6 +63,9 @@ const server = http.createServer((req, res) => {
   } else if (url === '/icon-512.png') {
     res.writeHead(200, { 'Content-Type': 'image/png' });
     res.end(icon512);
+  } else if (url === '/bg.jpg') {
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+    res.end(bgJpg);
   } else if (url === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
