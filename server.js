@@ -212,6 +212,7 @@ function mediaTokenFor(id) {
 }
 
 function pushHistory(room, entry) {
+  room.lastActive = Date.now();
   entry.id = ++msgSeq;
   if (entry.data) entry.mediaToken = mediaTokenFor(entry.id);
   entry.date = todayStr();
@@ -349,6 +350,14 @@ wss.on('connection', (ws) => {
       let room = rooms.get(roomName);
       let isOwner = false;
       if (!room) {
+        // 房间数上限：满了先淘汰最久没人用的空房间
+        if (rooms.size >= 100) {
+          let oldestName = null, oldestTs = Infinity;
+          for (const [n, r] of rooms) {
+            if (r.members.size === 0 && (r.lastActive || 0) < oldestTs) { oldestTs = r.lastActive || 0; oldestName = n; }
+          }
+          if (oldestName) rooms.delete(oldestName);
+        }
         // 新房间：第一个进来的人是房主，可设密码加锁（留空 = 不加锁）
         room = {
           passwordHash: password ? hashPw(password) : null,
@@ -361,6 +370,7 @@ wss.on('connection', (ws) => {
           banned: new Set(),       // 拉黑名单（昵称），被拉黑者进不来
           pinned: null,            // 置顶消息 {id, name, text, time}
           announcements: [],
+          lastActive: Date.now(),  // 最近活跃时间（房间列表排序/淘汰用）
         };
         rooms.set(roomName, room);
         isOwner = true;
@@ -407,6 +417,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
       const list = [...rooms.entries()]
+        .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
         .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash }));
       ws.send(JSON.stringify({ type: 'roomList', rooms: list }));
       return;
@@ -692,8 +703,9 @@ wss.on('connection', (ws) => {
     const room = rooms.get(ws.room);
     if (!room) return;
     room.members.delete(ws);
+    room.lastActive = Date.now();
     if (room.members.size === 0) {
-      rooms.delete(ws.room); // 人走光，房间删除，名字释放
+      // 人走光也保留房间（名字/密码/设置/历史都在），方便下次直接进；重启才清空
     } else {
       roomBroadcast(room, { type: 'system', text: (ws.name || '访客') + ' 离开了聊天室', count: room.members.size });
       sendMembers(room);

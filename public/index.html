@@ -1062,6 +1062,7 @@ function connect() {
       joinEl.style.display = 'none';
       titleEl.textContent = m.room + ' · 聊天室';
       requestSideRooms();
+      rememberRoom(m.room);
       renderSidebar();
       countEl.textContent = m.count;
       messagesEl.innerHTML = '';
@@ -1604,6 +1605,17 @@ function renderLobby(rooms) {
 }
 document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
 var sideRooms = [];
+function rememberRoom(name) {
+  try {
+    var arr = JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]');
+    arr = arr.filter(function (x) { return x !== name; });
+    arr.unshift(name);
+    localStorage.setItem('chat_recent_rooms', JSON.stringify(arr.slice(0, 20)));
+  } catch (e) {}
+}
+function recentRooms() {
+  try { return JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]'); } catch (e) { return []; }
+}
 function requestSideRooms() {
   if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms' }));
 }
@@ -1622,6 +1634,11 @@ function renderSidebar() {
     if (joined && r.name === myRoom) return;
     list.push({ name: r.name, count: r.count, locked: !!r.locked, active: false });
   });
+  recentRooms().forEach(function (n) {
+    if (joined && n === myRoom) return;
+    if (list.some(function (x) { return x.name === n; })) return;
+    list.push({ name: n, count: 0, recent: true, active: false });
+  });
   list.forEach(function (r) {
     if (kw && r.name.toLowerCase().indexOf(kw) < 0) return;
     var div = document.createElement('div');
@@ -1635,7 +1652,7 @@ function renderSidebar() {
     nm.textContent = r.name;
     var sub = document.createElement('div');
     sub.className = 'sub';
-    sub.textContent = (r.active ? '当前房间 · 在线 ' + r.count + ' 人' : '在线 ' + r.count + ' 人') + (r.locked ? ' · 🔒' : '');
+    sub.textContent = (r.active ? '当前房间 · 在线 ' + r.count + ' 人' : r.recent ? '最近去过' : r.count > 0 ? '在线 ' + r.count + ' 人' : '暂无人在') + (r.locked ? ' · 🔒' : '');
     box.appendChild(nm);
     box.appendChild(sub);
     div.appendChild(ava);
