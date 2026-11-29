@@ -139,6 +139,9 @@ header h1 { font-size: 17px; font-weight: 600; }
 #lightbox { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.88); z-index: 50; cursor: zoom-out; }
 #lightbox img { max-width: 94vw; max-height: 94vh; border-radius: 8px; }
 #lightboxClose { position: fixed; top: 18px; right: 22px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,.92); color: #1b1b1b; font-size: 20px; cursor: pointer; z-index: 51; }
+#lightboxImg { touch-action: none; }
+#zoomBar { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 51; }
+#zoomBar button { min-width: 44px; height: 44px; border-radius: 999px; border: none; background: rgba(255,255,255,.92); color: #1b1b1b; font-size: 17px; cursor: pointer; padding: 0 14px; }
 #bannedList { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #bannedList .banned { background: #fde8e8; border-radius: 999px; padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
 #bannedList .unban { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 12px; }
@@ -1088,17 +1091,82 @@ function showReactBar(btn, msgId) {
 document.addEventListener('click', function (ev) {
   if (!reactBarEl.contains(ev.target) && !(ev.target.classList && ev.target.classList.contains('react'))) reactBarEl.style.display = 'none';
 });
+var lbScale = 1;
+var lbX = 0;
+var lbY = 0;
+function applyLbTransform() {
+  document.getElementById('lightboxImg').style.transform = 'translate(' + lbX + 'px,' + lbY + 'px) scale(' + lbScale + ')';
+  document.getElementById('zoomReset').textContent = Math.round(lbScale * 100) + '%';
+}
+function setLbScale(s) {
+  lbScale = Math.min(4, Math.max(0.5, s));
+  if (lbScale === 1) { lbX = 0; lbY = 0; }
+  applyLbTransform();
+}
 function openLightbox(src) {
   document.getElementById('lightboxImg').src = src;
+  lbScale = 1;
+  lbX = 0;
+  lbY = 0;
+  applyLbTransform();
   document.getElementById('lightbox').style.display = 'flex';
 }
 function closeLightbox() {
   document.getElementById('lightbox').style.display = 'none';
 }
-document.getElementById('lightbox').addEventListener('click', closeLightbox);
+document.getElementById('lightbox').addEventListener('click', function (ev) {
+  if (ev.target.id === 'lightbox') closeLightbox();
+});
+document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
+document.getElementById('zoomIn').addEventListener('click', function () { setLbScale(lbScale * 1.25); });
+document.getElementById('zoomOut').addEventListener('click', function () { setLbScale(lbScale / 1.25); });
+document.getElementById('zoomReset').addEventListener('click', function () { setLbScale(1); });
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeLightbox();
 });
+(function () {
+  var img = document.getElementById('lightboxImg');
+  var pointers = new Map();
+  var lastDist = 0;
+  var lastX = 0;
+  var lastY = 0;
+  img.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    setLbScale(lbScale * (e.deltaY < 0 ? 1.1 : 0.9));
+  }, { passive: false });
+  img.addEventListener('pointerdown', function (e) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (pointers.size === 2) {
+      var pts = [...pointers.values()];
+      lastDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+    img.setPointerCapture(e.pointerId);
+  });
+  img.addEventListener('pointermove', function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      var pts = [...pointers.values()];
+      var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastDist > 0) setLbScale(lbScale * d / lastDist);
+      lastDist = d;
+    } else if (pointers.size === 1 && lbScale > 1) {
+      lbX += e.clientX - lastX;
+      lbY += e.clientY - lastY;
+      applyLbTransform();
+    }
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) lastDist = 0;
+  }
+  img.addEventListener('pointerup', endPointer);
+  img.addEventListener('pointercancel', endPointer);
+})();
 var audioCtx = null;
 function ding() {
   try {
@@ -1219,7 +1287,7 @@ document.getElementById('themeBtn').addEventListener('click', function () {
 applyTheme();
 connect();
 </script>
-<div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"></div>
+<div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"><div id="zoomBar"><button id="zoomOut" title="缩小">－</button><button id="zoomReset" title="还原">100%</button><button id="zoomIn" title="放大">＋</button></div></div>
 <div id="reactBar"></div>
 </body>
 </html>
