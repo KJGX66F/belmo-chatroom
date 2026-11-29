@@ -350,7 +350,7 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'join') {
-      if (ws.room) return; // 已加入，不重复处理
+      if (ws.room && ws.room === String(msg.room || '').trim().slice(0, MAX_ROOM)) return; // 已在该房间，不重复处理（切到别的房间放行）
       if (!ws.authed) {
         ws.send(JSON.stringify({ type: 'error', message: '请先输入站点密码' }));
         return;
@@ -403,6 +403,15 @@ wss.on('connection', (ws) => {
         if (!isOwner && room.banned.has(name)) {
           ws.send(JSON.stringify({ type: 'error', message: '你已被该房间拉黑' }));
           return;
+        }
+      }
+      // 切换房间：校验通过后先离开旧房间（进不去新房不影响旧房）
+      if (ws.room && ws.room !== roomName) {
+        const oldRoom = rooms.get(ws.room);
+        if (oldRoom) {
+          oldRoom.members.delete(ws);
+          oldRoom.lastActive = Date.now();
+          roomBroadcast(oldRoom, { type: 'system', text: `${ws.name} 离开了聊天室`, count: oldRoom.members.size });
         }
       }
       ws.name = name;

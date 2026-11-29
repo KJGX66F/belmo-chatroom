@@ -1640,6 +1640,18 @@ function renderLobby(rooms) {
 }
 document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
 var sideRooms = [];
+function switchToRoom(name, locked) {
+  closeSidebar();
+  roomInput.value = name;
+  passwordInput.value = '';
+  if (locked) {
+    joinEl.style.display = 'flex';
+    joinErrEl.textContent = '';
+    passwordInput.focus();
+  } else {
+    doJoin();
+  }
+}
 function rememberRoom(name) {
   try {
     var arr = JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]');
@@ -1696,8 +1708,8 @@ function renderSidebar() {
     div.appendChild(ava);
     div.appendChild(box);
     div.addEventListener('click', function () {
-      closeSidebar();
-      if (!r.active) location.href = '/?room=' + encodeURIComponent(r.name);
+      if (!r.active) switchToRoom(r.name, r.locked);
+      else closeSidebar();
     });
     el.appendChild(div);
   });
@@ -1711,7 +1723,14 @@ function renderSidebar() {
 }
 document.getElementById('sideSearch').addEventListener('input', renderSidebar);
 document.getElementById('sideRefresh').addEventListener('click', requestSideRooms);
-document.getElementById('sideNew').addEventListener('click', function () { location.href = '/'; });
+document.getElementById('sideNew').addEventListener('click', function () {
+  closeSidebar();
+  roomInput.value = '';
+  passwordInput.value = '';
+  joinEl.style.display = 'flex';
+  joinErrEl.textContent = '';
+  roomInput.focus();
+});
 document.getElementById('menuBtn').addEventListener('click', function () {
   document.getElementById('sidebar').classList.add('open');
   document.getElementById('sideBackdrop').classList.add('show');
