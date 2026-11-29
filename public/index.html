@@ -601,6 +601,12 @@ function addMsg(m) {
   });
   var q = div.querySelector('.quote');
   if (q) q.addEventListener('click', function () { scrollToMsg(q.getAttribute('data-qid')); });
+  var av = div.querySelector('.meta .avatar');
+  if (av && m.name !== myName) {
+    av.style.cursor = 'pointer';
+    av.title = '点头像@他';
+    av.addEventListener('click', function () { insertMention(m.name); });
+  }
   bindChips(div, m.id);
   div.querySelectorAll('.copybtn').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -652,6 +658,14 @@ function renderMembers(list) {
     span.className = 'member';
     span.innerHTML = avatarHtml(mem.name, mem.avatar);
     span.appendChild(document.createTextNode(mem.name + (mem.owner ? '（房主）' : mem.admin ? '（管理员）' : '') + (mem.id === selfId ? '（我）' : '')));
+    if (mem.id !== selfId) {
+      var mav = span.querySelector('.avatar');
+      if (mav) {
+        mav.style.cursor = 'pointer';
+        mav.title = '点头像@他';
+        mav.addEventListener('click', function () { insertMention(mem.name); });
+      }
+    }
     var canManage = mem.id !== selfId && !mem.owner && (isOwner || (isAdmin && !mem.admin));
     if (isOwner && !mem.owner && mem.id !== selfId) {
       var ab = document.createElement('button');
@@ -1153,6 +1167,11 @@ document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
 var _afterAuth = afterAuth;
 afterAuth = function () { _afterAuth(); requestRooms(); };
 function hideMentionPopup() { document.getElementById('mentionPopup').style.display = 'none'; }
+function insertMention(name) {
+  var v = textInput.value;
+  textInput.value = v + (v && v.slice(-1) !== ' ' ? ' ' : '') + '@' + name + ' ';
+  textInput.focus();
+}
 textInput.addEventListener('input', function () {
   var nowTs = Date.now();
   if (joined && ws && ws.readyState === 1 && nowTs - lastTypingSent > 2000) {
