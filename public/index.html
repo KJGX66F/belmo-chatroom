@@ -1273,6 +1273,11 @@ function cancelEdit() {
   document.getElementById('editBar').style.display = 'none';
 }
 
+function fitPlaceholder() {
+  textInput.placeholder = window.innerWidth <= 640 ? '输入消息…' : '输入消息，回车发送，Shift+回车换行（可粘贴图片/文件）';
+}
+window.addEventListener('resize', fitPlaceholder);
+fitPlaceholder();
 function autoGrow() {
   textInput.style.height = 'auto';
   textInput.style.height = Math.min(120, textInput.scrollHeight) + 'px';
