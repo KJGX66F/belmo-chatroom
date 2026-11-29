@@ -14,7 +14,9 @@ const MAX_ROOM = 20;         // 房间名最长 20 字
 const MAX_PASSWORD = 30;     // 房间密码最长 30 字
 const MIN_INTERVAL = 500;    // 同一用户两条消息至少间隔 0.5 秒，防刷屏
 const MAX_IMG = 500 * 1024;  // 图片 base64 字符串上限约 500KB（前端会先压缩）
-const MAX_FILE = 1500 * 1024; // 文件 base64 字符串上限约 1.5MB（约 1MB 文件）
+const MAX_FILE = 4 * 1024 * 1024; // 文件/视频 base64 字符串上限约 4MB（约 3MB 文件）
+const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB（含 GIF）
+const MAX_ROOM_BYTES = 30 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
 const MAX_FILENAME = 80;     // 文件名最长 80 字
 const MAX_ANNOUNCE = 200;    // 公告最长 200 字
 const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
@@ -83,7 +85,12 @@ function sendMembers(room) {
 function pushHistory(room, entry) {
   entry.id = ++msgSeq;
   room.history.push(entry);
-  if (room.history.length > MAX_HISTORY) room.history.shift();
+  while (room.history.length > MAX_HISTORY) room.history.shift();
+  let bytes = room.history.reduce((s, e) => s + (e.data ? e.data.length : 0), 0);
+  while (bytes > MAX_ROOM_BYTES && room.history.length > 1) {
+    const removed = room.history.shift();
+    bytes -= removed.data ? removed.data.length : 0;
+  }
   return entry;
 }
 
@@ -192,6 +199,19 @@ wss.on('connection', (ws) => {
       }
       if (rateLimited(ws)) return;
       const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', data, time: now() });
+      roomBroadcast(room, entry);
+      return;
+    }
+
+    if (msg.type === 'sticker') {
+      const data = String(msg.data || '');
+      if (!/^data:image\/(jpeg|png|gif|webp);base64,/.test(data) || data.length > MAX_STICKER) return;
+      if (!ws.isOwner && !room.settings.allowImage) {
+        ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送图片' }));
+        return;
+      }
+      if (rateLimited(ws)) return;
+      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', data, time: now() });
       roomBroadcast(room, entry);
       return;
     }
