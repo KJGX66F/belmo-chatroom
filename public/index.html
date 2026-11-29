@@ -616,6 +616,7 @@ function connect() {
       siteErrEl.textContent = m.message;
     } else if (m.type === 'error') {
       joinErrEl.textContent = m.message;
+      if (m.message.indexOf('密码') >= 0) passwordInput.focus();
       joined = false;
       if (ws) ws.close();
     } else if (m.type === 'notice') {

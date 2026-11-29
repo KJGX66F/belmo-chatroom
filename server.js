@@ -218,7 +218,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
-      const password = String(msg.password || '').slice(0, MAX_PASSWORD);
+      const password = String(msg.password || '').trim().slice(0, MAX_PASSWORD);
       const name = String(msg.name || '').trim().slice(0, MAX_NAME) || '访客';
       if (!roomName) {
         ws.send(JSON.stringify({ type: 'error', message: '房间名不能为空' }));
@@ -242,7 +242,7 @@ wss.on('connection', (ws) => {
         isOwner = true;
       } else {
         if (room.passwordHash && hashPw(password) !== room.passwordHash) {
-          ws.send(JSON.stringify({ type: 'error', message: '房间密码不对' }));
+          ws.send(JSON.stringify({ type: 'error', message: password ? '房间密码不对，请重新输入' : '该房间已加锁，请输入房间密码' }));
           return;
         }
         // 房主凭令牌认回身份（浏览器本地保存）
