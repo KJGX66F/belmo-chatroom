@@ -320,6 +320,7 @@ wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.uid = crypto.randomUUID();
   ws.authed = !SITE_PASSWORD;
+  ws.authVia = 'none'; // 'site'=站点密码登录（站长） 'invite'=邀请链接 'none'=未设站点密码
   ws.on('pong', () => { ws.isAlive = true; });
   ws.send(JSON.stringify({ type: 'hello', needAuth: !!SITE_PASSWORD }));
 
@@ -330,6 +331,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'auth') {
       if (SITE_PASSWORD && String(msg.password || '') === SITE_PASSWORD) {
         ws.authed = true;
+        ws.authVia = 'site';
         ws.inviteRoom = null; // 站点密码登录 = 完整权限，可自由切换房间
         ws.send(JSON.stringify({ type: 'auth-ok' }));
       } else {
@@ -342,6 +344,7 @@ wss.on('connection', (ws) => {
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
       if (roomName && String(msg.token || '') === inviteToken(roomName)) {
         ws.authed = true;
+        ws.authVia = 'invite';
         ws.inviteRoom = roomName; // 邀请登录只能进这个房间
         ws.send(JSON.stringify({ type: 'auth-ok' }));
       } else {
@@ -444,10 +447,14 @@ wss.on('connection', (ws) => {
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
       sweepExpiredRooms();
+      // 房间列表可见范围：站长（站点密码登录）看全部；房主看自己创建的（凭 ownerToken）；客人只看进过的（前端本地记录合并）
+      const siteOwner = ws.authVia === 'site';
+      const myTokens = new Set(Array.isArray(msg.ownerTokens) ? msg.ownerTokens.slice(0, 100).map(String) : []);
       const list = [...rooms.entries()]
+        .filter(([, r]) => siteOwner || myTokens.has(r.ownerToken))
         .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
         .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash }));
-      ws.send(JSON.stringify({ type: 'roomList', rooms: list }));
+      ws.send(JSON.stringify({ type: 'roomList', rooms: list, siteOwner }));
       return;
     }
 

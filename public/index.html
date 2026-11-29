@@ -412,8 +412,8 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <button id="joinCancel" type="button" style="display:none">取消，回到当前房间</button>
     <div id="joinErr"></div>
     <div id="lobby">
-      <div class="lobby-head"><span>公开房间</span><button id="lobbyRefresh" type="button">刷新</button></div>
-      <div id="lobbyList"><span class="lobby-empty">暂无公开房间</span></div>
+      <div class="lobby-head"><span>房间列表</span><button id="lobbyRefresh" type="button">刷新</button></div>
+      <div id="lobbyList"><span class="lobby-empty">暂无房间</span></div>
     </div>
     <div class="tip">房间不存在会自动创建，创建者就是房主，密码就是这间房的锁；房间已存在则要输对密码才能进。人走光后房间会保留一段时间（默认 7 天，房主可改），名字不会立刻释放。</div>
   </div>
@@ -1221,8 +1221,13 @@ function connect() {
       bannedList = m.list || [];
       renderBanned();
     } else if (m.type === 'roomList') {
-      renderLobby(m.rooms || []);
+      siteOwner = !!m.siteOwner;
       sideRooms = m.rooms || [];
+      var lobbyRooms = sideRooms.slice();
+      recentRooms().forEach(function (n) {
+        if (!lobbyRooms.some(function (r) { return r.name === n; })) lobbyRooms.push({ name: n, count: 0, locked: false });
+      });
+      renderLobby(lobbyRooms);
       renderSidebar();
     } else if (m.type === 'deleted') {
       var el = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
@@ -1689,14 +1694,25 @@ function renderBanned() {
     el.appendChild(span);
   });
 }
+var siteOwner = false;
+function myOwnerTokens() {
+  var out = [];
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('chat_owner_') === 0) out.push(localStorage.getItem(k));
+    }
+  } catch (e) {}
+  return out;
+}
 function requestRooms() {
-  if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms' }));
+  if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens() }));
 }
 function renderLobby(rooms) {
   var el = document.getElementById('lobbyList');
   el.innerHTML = '';
   if (!rooms.length) {
-    el.innerHTML = '<span class="lobby-empty">暂无公开房间</span>';
+    el.innerHTML = '<span class="lobby-empty">暂无房间</span>';
     return;
   }
   rooms.forEach(function (r) {
@@ -1734,7 +1750,7 @@ function recentRooms() {
   try { return JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]'); } catch (e) { return []; }
 }
 function requestSideRooms() {
-  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms' }));
+  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens() }));
 }
 function closeSidebar() {
   document.getElementById('sidebar').classList.remove('open');
@@ -1751,7 +1767,7 @@ function renderSidebar() {
   recentRooms().forEach(function (n) { recentSet[n] = true; });
   sideRooms.forEach(function (r) {
     if (joined && r.name === myRoom) return;
-    if (!recentSet[r.name]) return; // 侧栏只显示自己进过的房间
+    // 服务端已按身份过滤：站长=全部，房主=自己创建的；客人进过的房间由下方 recent 合并
     list.push({ name: r.name, count: r.count, locked: !!r.locked, active: false });
   });
   recentRooms().forEach(function (n) {
@@ -1787,7 +1803,7 @@ function renderSidebar() {
     var empty = document.createElement('div');
     empty.className = 'sub';
     empty.style.padding = '10px';
-    empty.textContent = kw ? '没有匹配的房间' : '暂无公开房间';
+    empty.textContent = kw ? '没有匹配的房间' : '暂无房间';
     el.appendChild(empty);
   }
 }
