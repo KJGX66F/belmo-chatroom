@@ -11,8 +11,7 @@
   header h1 { font-size: 17px; font-weight: 600; }
   #online { font-size: 13px; color: #94a3b8; }
   #online b { color: #4ade80; }
-  #namebar { background: #1e293b; padding: 8px 16px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #334155; font-size: 14px; }
-  #namebar input { flex: 0 1 180px; background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 6px; padding: 6px 10px; font-size: 14px; }
+  #leave { background: none; border: 1px solid #475569; color: #94a3b8; border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; margin-left: 10px; }
   #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .msg { max-width: 80%; }
   .msg .meta { font-size: 12px; color: #94a3b8; margin-bottom: 3px; }
@@ -26,31 +25,66 @@
   #send { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 15px; cursor: pointer; }
   #send:active { background: #1d4ed8; }
   #status { font-size: 12px; color: #f59e0b; }
+  #join { position: fixed; inset: 0; background: #0f172a; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #join .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 24px; width: min(92vw, 360px); display: flex; flex-direction: column; gap: 12px; }
+  #join h2 { font-size: 18px; text-align: center; }
+  #join label { font-size: 13px; color: #94a3b8; }
+  #join input { width: 100%; background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 15px; margin-top: 4px; }
+  #joinBtn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 12px; font-size: 16px; cursor: pointer; margin-top: 4px; }
+  #joinBtn:active { background: #1d4ed8; }
+  #joinErr { color: #f87171; font-size: 13px; min-height: 16px; text-align: center; }
+  #join .tip { font-size: 12px; color: #64748b; line-height: 1.6; }
 </style>
 </head>
 <body>
 <header>
-  <h1>实时聊天室</h1>
-  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span></span>
+  <h1 id="title">实时聊天室</h1>
+  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="leave">换房间</button></span>
 </header>
-<div id="namebar">
-  <span>昵称：</span>
-  <input id="name" maxlength="20" placeholder="输入你的昵称">
-</div>
 <div id="messages"></div>
 <div id="inputbar">
   <input id="text" maxlength="500" placeholder="输入消息，回车发送">
   <button id="send">发送</button>
 </div>
+<div id="join">
+  <div class="card">
+    <h2>进入聊天室</h2>
+    <div>
+      <label>房间名（名字唯一，先建先得）</label>
+      <input id="room" maxlength="20" placeholder="比如：朋友群">
+    </div>
+    <div>
+      <label>房间密码（新建可留空 = 不加锁）</label>
+      <input id="password" type="password" maxlength="30" placeholder="加入加锁房间时必填">
+    </div>
+    <div>
+      <label>昵称</label>
+      <input id="name" maxlength="20" placeholder="输入你的昵称">
+    </div>
+    <button id="joinBtn">进入房间</button>
+    <div id="joinErr"></div>
+    <div class="tip">房间不存在会自动创建，密码就是这间房的锁；房间已存在则要输对密码才能进。人走光后房间删除，名字释放。</div>
+  </div>
+</div>
 <script>
 var messagesEl = document.getElementById('messages');
 var countEl = document.getElementById('count');
 var statusEl = document.getElementById('status');
+var titleEl = document.getElementById('title');
+var joinEl = document.getElementById('join');
+var joinErrEl = document.getElementById('joinErr');
+var roomInput = document.getElementById('room');
+var passwordInput = document.getElementById('password');
 var nameInput = document.getElementById('name');
 var textInput = document.getElementById('text');
 var ws = null;
+var joined = false;
+var myRoom = '';
+var myPassword = '';
 var myName = localStorage.getItem('chat_name') || '';
 if (myName) nameInput.value = myName;
+var savedRoom = new URLSearchParams(location.search).get('room') || localStorage.getItem('chat_room') || '';
+if (savedRoom) roomInput.value = savedRoom;
 
 function esc(s) {
   var d = document.createElement('div');
@@ -79,17 +113,22 @@ function connect() {
   ws = new WebSocket(proto + '//' + location.host);
   ws.onopen = function () {
     statusEl.textContent = '';
-    myName = nameInput.value.trim() || ('访客' + Math.floor(Math.random() * 9000 + 1000));
-    nameInput.value = myName;
-    localStorage.setItem('chat_name', myName);
-    ws.send(JSON.stringify({ type: 'join', name: myName }));
+    ws.send(JSON.stringify({ type: 'join', room: myRoom, password: myPassword, name: myName }));
   };
   ws.onmessage = function (ev) {
     var m = JSON.parse(ev.data);
-    if (m.type === 'welcome') {
+    if (m.type === 'error') {
+      joinErrEl.textContent = m.message;
+      joined = false;
+      if (ws) ws.close();
+    } else if (m.type === 'welcome') {
+      joined = true;
+      joinEl.style.display = 'none';
+      titleEl.textContent = m.room + ' · 聊天室';
       countEl.textContent = m.count;
+      messagesEl.innerHTML = '';
       m.history.forEach(addMsg);
-      addSystem('已连接，欢迎来到聊天室');
+      addSystem('已进入房间「' + m.room + '」');
     } else if (m.type === 'msg') {
       addMsg(m);
     } else if (m.type === 'system') {
@@ -98,9 +137,23 @@ function connect() {
     }
   };
   ws.onclose = function () {
-    statusEl.textContent = '连接断开，3 秒后重连…';
-    setTimeout(connect, 3000);
+    if (joined) {
+      statusEl.textContent = '连接断开，3 秒后重连…';
+      setTimeout(connect, 3000);
+    }
   };
+}
+
+function doJoin() {
+  myRoom = roomInput.value.trim();
+  myPassword = passwordInput.value;
+  myName = nameInput.value.trim() || ('访客' + Math.floor(Math.random() * 9000 + 1000));
+  if (!myRoom) { joinErrEl.textContent = '房间名不能为空'; return; }
+  nameInput.value = myName;
+  localStorage.setItem('chat_name', myName);
+  localStorage.setItem('chat_room', myRoom);
+  joinErrEl.textContent = '';
+  connect();
 }
 
 function send() {
@@ -110,20 +163,15 @@ function send() {
   textInput.value = '';
 }
 
+document.getElementById('joinBtn').addEventListener('click', doJoin);
 document.getElementById('send').addEventListener('click', send);
+document.getElementById('leave').addEventListener('click', function () { location.reload(); });
 textInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') send();
 });
-nameInput.addEventListener('change', function () {
-  var n = nameInput.value.trim();
-  if (n && n !== myName) {
-    myName = n;
-    localStorage.setItem('chat_name', myName);
-    if (ws) ws.close(); // 重连后以新昵称加入
-  }
+passwordInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') doJoin();
 });
-
-connect();
 </script>
 </body>
 </html>
