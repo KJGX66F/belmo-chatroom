@@ -333,6 +333,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <label>慢速模式 <select id="setSlowMode"><option value="0">关</option><option value="3">3秒</option><option value="5">5秒</option><option value="10">10秒</option><option value="30">30秒</option></select></label>
     <label>空房保留 <select id="setKeepDays"><option value="7">7天</option><option value="30">30天</option><option value="custom">自定义</option></select><input id="setKeepCustom" type="number" min="1" max="3650" style="display:none;width:70px" placeholder="天数"></label>
     <label>房间简介 <input id="setDesc" maxlength="100" placeholder="新人进来先看到这句话"></label>
+    <label>房间密码 <input id="setRoomPw" type="password" maxlength="30" placeholder="留空=不加锁"></label><button id="setRoomPwBtn" type="button">改密码</button>
     <button id="deleteRoomBtn" style="background:#dc2626;color:#fff;border:none;border-radius:999px;padding:6px 14px;cursor:pointer">🗑 删除房间</button>
   </div>
   <div id="announceRow">
@@ -1363,6 +1364,12 @@ function pushSettings() {
   ws.send(JSON.stringify({ type: 'settings', settings: settings }));
 }
 
+document.getElementById('setRoomPwBtn').addEventListener('click', function () {
+  if (!ws || ws.readyState !== 1) return;
+  var pwEl = document.getElementById('setRoomPw');
+  ws.send(JSON.stringify({ type: 'setRoomPassword', password: pwEl.value }));
+  pwEl.value = '';
+});
 document.getElementById('joinBtn').addEventListener('click', doJoin);
 document.getElementById('joinCancel').addEventListener('click', function () {
   joinEl.style.display = 'none';

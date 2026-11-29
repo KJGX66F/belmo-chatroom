@@ -724,6 +724,13 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'setRoomPassword') {
+      const pw = String(msg.password || '').trim().slice(0, MAX_PASSWORD);
+      room.passwordHash = pw ? hashPw(pw) : null;
+      roomBroadcast(room, { type: 'system', text: pw ? '房主修改了房间密码' : '房主取消了房间密码（房间已解锁）', count: room.members.size });
+      return;
+    }
+
     if (msg.type === 'settings') {
       const s = msg.settings || {};
       for (const k of ['showHistory', 'allowText', 'allowImage', 'allowLink', 'allowFile']) {
