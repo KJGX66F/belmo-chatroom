@@ -18,6 +18,7 @@ const MAX_FILE = 4 * 1024 * 1024; // 文件/视频 base64 字符串上限约 4MB
 const MAX_STICKER = 600 * 1024;   // 自定义表情包 base64 上限约 600KB（含 GIF）
 const MAX_ROOM_BYTES = 30 * 1024 * 1024; // 每间房历史附件总占用上限约 30MB，超了删最旧的
 const MAX_FILENAME = 80;     // 文件名最长 80 字
+const MAX_AVATAR = 40 * 1024; // 自定义头像图片 base64 上限约 40KB（前端压到 96px）
 const MAX_ANNOUNCE = 200;    // 公告最长 200 字
 const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
 
@@ -75,7 +76,14 @@ function roomBroadcast(room, obj) {
 }
 
 function memberList(room) {
-  return [...room.members].map((c) => ({ id: c.uid, name: c.name, owner: !!c.isOwner, admin: !!c.isAdmin, canInvite: canInviteOf(room, c) }));
+  return [...room.members].map((c) => ({ id: c.uid, name: c.name, avatar: c.avatar || '', owner: !!c.isOwner, admin: !!c.isAdmin, canInvite: canInviteOf(room, c) }));
+}
+
+function cleanAvatar(v) {
+  const s = String(v || '');
+  if (s.startsWith('data:image/') && s.length <= MAX_AVATAR) return s;
+  if (s && s.length <= 8) return s; // emoji 头像
+  return '';
 }
 
 function sendMembers(room) {
@@ -144,6 +152,7 @@ wss.on('connection', (ws) => {
         isOwner = !!msg.ownerToken && msg.ownerToken === room.ownerToken;
       }
       ws.name = name;
+      ws.avatar = cleanAvatar(msg.avatar);
       ws.room = roomName;
       ws.isOwner = isOwner;
       ws.isAdmin = isOwner || room.admins.has(name);
@@ -185,7 +194,7 @@ wss.on('connection', (ws) => {
         }
       }
       if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', text, time: now() });
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now() });
       roomBroadcast(room, entry);
       return;
     }
@@ -198,7 +207,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', data, time: now() });
+      const entry = pushHistory(room, { type: 'img', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now() });
       roomBroadcast(room, entry);
       return;
     }
@@ -211,7 +220,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', data, time: now() });
+      const entry = pushHistory(room, { type: 'sticker', name: ws.name || '访客', avatar: ws.avatar || '', data, time: now() });
       roomBroadcast(room, entry);
       return;
     }
@@ -225,7 +234,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', fileName, data, time: now() });
+      const entry = pushHistory(room, { type: 'file', name: ws.name || '访客', avatar: ws.avatar || '', fileName, data, time: now() });
       roomBroadcast(room, entry);
       return;
     }

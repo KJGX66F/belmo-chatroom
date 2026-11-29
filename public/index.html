@@ -86,6 +86,18 @@ header h1 { font-size: 17px; font-weight: 600; }
 #joinBtn:active { opacity: .85; }
 #joinErr { color: #f87171; font-size: 13px; min-height: 16px; text-align: center; }
 #join .tip { font-size: 12px; color: #72879c; line-height: 1.6; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 15px; vertical-align: middle; margin-right: 5px; overflow: hidden; flex: none; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.msg .meta { display: flex; align-items: center; }
+.msg.mine .meta { flex-direction: row-reverse; }
+.msg.mine .avatar { margin-right: 0; margin-left: 5px; }
+#avatarRow { display: flex; align-items: center; gap: 10px; }
+#avatarPreview { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; background: rgba(255,255,255,.08); color: #fff; }
+#avatarPreview img { width: 100%; height: 100%; object-fit: cover; }
+#avatarBtn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #c7d3e0; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+#avatarPanel { display: none; flex-wrap: wrap; gap: 6px; }
+#avatarPanel button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); font-size: 20px; cursor: pointer; }
+#avatarPanel .up { font-size: 12px; width: auto; border-radius: 999px; padding: 0 12px; color: #c7d3e0; }
 </style>
 </head>
 <body>
@@ -140,6 +152,12 @@ header h1 { font-size: 17px; font-weight: 600; }
       <label>昵称</label>
       <input id="name" maxlength="20" placeholder="输入你的昵称">
     </div>
+    <div id="avatarRow">
+      <div id="avatarPreview"></div>
+      <button id="avatarBtn" type="button">换头像</button>
+    </div>
+    <div id="avatarPanel"></div>
+    <input type="file" id="avatarInput" accept="image/*" style="display:none">
     <button id="joinBtn">进入房间</button>
     <div id="joinErr"></div>
     <div class="tip">房间不存在会自动创建，创建者就是房主，密码就是这间房的锁；房间已存在则要输对密码才能进。人走光后房间删除，名字释放。</div>
@@ -162,6 +180,10 @@ var stickerRow = document.getElementById('stickerRow');
 var imgInput = document.getElementById('imgInput');
 var fileInput = document.getElementById('fileInput');
 var stickerInput = document.getElementById('stickerInput');
+var avatarInput = document.getElementById('avatarInput');
+var avatarPanel = document.getElementById('avatarPanel');
+var avatarPreview = document.getElementById('avatarPreview');
+var myAvatar = localStorage.getItem('chat_avatar') || '';
 var adminBtn = document.getElementById('adminBtn');
 var inviteBtn = document.getElementById('inviteBtn');
 var adminPanel = document.getElementById('adminPanel');
@@ -220,6 +242,7 @@ function renderStickers() {
       l.splice(idx, 1);
       saveStickers(l);
       renderStickers();
+
     });
     stickerRow.appendChild(img);
   });
@@ -235,6 +258,72 @@ function renderStickers() {
   stickerRow.appendChild(tip);
 }
 renderStickers();
+var AVATARS = ['🦊','🐼','🐱','🐶','🦁','🐸','🐵','🦄','🐙','🐳','🦉','🐰','🌸','🍀','⭐','🔥','🎧','🚀','🍎','⚽'];
+function avatarHtml(name, avatar) {
+  if (avatar && avatar.indexOf('data:image/') === 0) return '<span class="avatar"><img src="' + avatar + '" alt=""></span>';
+  if (avatar) return '<span class="avatar" style="background:rgba(255,255,255,.1)">' + esc(avatar) + '</span>';
+  var colors = ['#3a7bd5', '#e05252', '#3fa46a', '#e08a3c', '#8b5cf6', '#d63384', '#0ea5b7'];
+  var h = 0;
+  for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return '<span class="avatar" style="background:' + colors[h % colors.length] + ';color:#fff;font-size:13px">' + esc(name.slice(0, 1)) + '</span>';
+}
+function renderAvatarPreview() {
+  if (myAvatar && myAvatar.indexOf('data:image/') === 0) {
+    avatarPreview.innerHTML = '<img src="' + myAvatar + '" alt="">';
+  } else if (myAvatar) {
+    avatarPreview.textContent = myAvatar;
+  } else {
+    avatarPreview.textContent = (nameInput.value.trim() || '访').slice(0, 1);
+  }
+}
+function setAvatar(v) {
+  myAvatar = v;
+  localStorage.setItem('chat_avatar', v);
+  renderAvatarPreview();
+}
+AVATARS.forEach(function (e) {
+  var b = document.createElement('button');
+  b.textContent = e;
+  b.addEventListener('click', function () { setAvatar(e); });
+  avatarPanel.appendChild(b);
+});
+var initialBtn = document.createElement('button');
+initialBtn.className = 'up';
+initialBtn.textContent = '昵称首字';
+initialBtn.addEventListener('click', function () { setAvatar(''); });
+avatarPanel.appendChild(initialBtn);
+var uploadBtn = document.createElement('button');
+uploadBtn.className = 'up';
+uploadBtn.textContent = '上传图片';
+uploadBtn.addEventListener('click', function () { avatarInput.click(); });
+avatarPanel.appendChild(uploadBtn);
+document.getElementById('avatarBtn').addEventListener('click', function () {
+  avatarPanel.style.display = avatarPanel.style.display === 'flex' ? 'none' : 'flex';
+});
+nameInput.addEventListener('input', renderAvatarPreview);
+renderAvatarPreview();
+avatarInput.addEventListener('change', function () {
+  var file = avatarInput.files[0];
+  avatarInput.value = '';
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var img = new Image();
+    img.onload = function () {
+      var size = 96;
+      var canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      var side = Math.min(img.width, img.height);
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      var data = canvas.toDataURL('image/jpeg', 0.85);
+      if (data.length > 38 * 1024) data = canvas.toDataURL('image/jpeg', 0.6);
+      setAvatar(data);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
 
 stickerInput.addEventListener('change', function () {
   var file = stickerInput.files[0];
@@ -324,7 +413,7 @@ function addMsg(m) {
     body = '<div class="bubble">' + linkify(esc(m.text)) + (pv ? '<div class="preview">' + pv + '</div>' : '') + '</div>';
   }
   var delBtn = (isAdmin && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
-  div.innerHTML = '<div class="meta">' + esc(m.name) + ' · ' + esc(m.time) + delBtn + '</div>' + body;
+  div.innerHTML = '<div class="meta">' + avatarHtml(m.name, m.avatar) + esc(m.name) + ' · ' + esc(m.time) + delBtn + '</div>' + body;
   var img = div.querySelector('img.pic');
   if (img) img.addEventListener('click', function () { window.open(m.data, '_blank'); });
   var del = div.querySelector('.del');
@@ -378,7 +467,8 @@ function renderMembers(list) {
   list.forEach(function (mem) {
     var span = document.createElement('span');
     span.className = 'member';
-    span.textContent = mem.name + (mem.owner ? '（房主）' : mem.admin ? '（管理员）' : '') + (mem.id === selfId ? '（我）' : '');
+    span.innerHTML = avatarHtml(mem.name, mem.avatar);
+    span.appendChild(document.createTextNode(mem.name + (mem.owner ? '（房主）' : mem.admin ? '（管理员）' : '') + (mem.id === selfId ? '（我）' : '')));
     var canManage = mem.id !== selfId && !mem.owner && (isOwner || (isAdmin && !mem.admin));
     if (isOwner && !mem.owner && mem.id !== selfId) {
       var ab = document.createElement('button');
@@ -437,7 +527,7 @@ function connect() {
   ws.onopen = function () {
     statusEl.textContent = '';
     var token = localStorage.getItem('chat_owner_' + myRoom) || '';
-    ws.send(JSON.stringify({ type: 'join', room: myRoom, password: myPassword, name: myName, ownerToken: token }));
+    ws.send(JSON.stringify({ type: 'join', room: myRoom, password: myPassword, name: myName, avatar: myAvatar, ownerToken: token }));
   };
   ws.onmessage = function (ev) {
     var m = JSON.parse(ev.data);
