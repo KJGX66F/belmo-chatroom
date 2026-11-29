@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>实时聊天室</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#2c6bed">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1b1b1b; height: 100vh; display: flex; flex-direction: column; background: #ffffff; }
@@ -105,13 +108,89 @@ header h1 { font-size: 17px; font-weight: 600; }
 .msg .lc-title { font-size: 14px; font-weight: 600; color: #1b1b1b; }
 .msg .lc-desc { font-size: 12px; color: #757575; margin-top: 2px; }
 .msg .lc-domain { font-size: 11px; color: #9a9a9a; margin-top: 4px; }
+.msg .meta .actbtn { background: none; border: none; color: #9a9a9a; cursor: pointer; font-size: 12px; margin-left: 6px; padding: 0; }
+.msg .meta .actbtn:hover { color: #2c6bed; }
+.msg.grouped { margin-top: -8px; }
+.msg.grouped .meta { display: none; }
+.dateline { align-self: center; font-size: 12px; color: #9a9a9a; background: #f0f0f0; padding: 4px 14px; border-radius: 999px; }
+.msg .quote { background: rgba(0,0,0,.06); border-left: 3px solid #2c6bed; border-radius: 6px; padding: 5px 9px; margin-bottom: 6px; font-size: 13px; cursor: pointer; }
+.msg.mine .quote { background: rgba(255,255,255,.22); border-left-color: #fff; }
+.msg .quote b { display: block; font-size: 12px; color: #2c6bed; }
+.msg.mine .quote b { color: #dbeafe; }
+.msg.flash .bubble { outline: 2px solid #f59e0b; }
+.mention { color: #2c6bed; font-weight: 600; }
+.msg.mine .mention { color: #ffe08a; }
+.msg.mentioned .bubble { outline: 2px solid #f59e0b; }
+.reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.reactions .chip { background: #f0f0f0; border: 1px solid #e6e6e6; border-radius: 999px; padding: 1px 8px; font-size: 13px; cursor: pointer; }
+.msg.mine .reactions { justify-content: flex-end; }
+#reactBar { position: fixed; display: none; background: #ffffff; border: 1px solid #e6e6e6; border-radius: 999px; padding: 4px 8px; box-shadow: 0 6px 24px rgba(0,0,0,.15); z-index: 40; }
+#reactBar button { background: none; border: none; font-size: 22px; cursor: pointer; padding: 2px 4px; }
+#pinnedBar { background: #eef4ff; border-bottom: 1px solid #cfdefc; padding: 8px 16px; font-size: 13px; display: none; align-items: center; gap: 8px; cursor: pointer; }
+#pinnedBar .txt { flex: 1; color: #1d4ed8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pinnedBar button { background: none; border: 1px solid #a9c4f5; color: #1d4ed8; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+#typingBar { font-size: 12px; color: #9a9a9a; padding: 0 16px; height: 18px; background: #ffffff; }
+#replyBar { display: none; align-items: center; gap: 8px; background: #f7f7f7; border-top: 1px solid #e6e6e6; padding: 7px 16px; font-size: 13px; }
+#replyBar .txt { flex: 1; color: #757575; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#replyBar button { background: none; border: none; color: #9a9a9a; cursor: pointer; font-size: 15px; }
+#mentionPopup { display: none; background: #ffffff; border-top: 1px solid #e6e6e6; max-height: 160px; overflow-y: auto; }
+#mentionPopup button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 9px 16px; font-size: 14px; cursor: pointer; }
+#mentionPopup button:hover { background: #f0f0f0; }
+#lightbox { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.88); z-index: 50; cursor: zoom-out; }
+#lightbox img { max-width: 94vw; max-height: 94vh; border-radius: 8px; }
+#bannedList { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#bannedList .banned { background: #fde8e8; border-radius: 999px; padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+#bannedList .unban { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 12px; }
+#lobby { border-top: 1px solid #ececec; padding-top: 10px; }
+.lobby-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #757575; margin-bottom: 8px; }
+.lobby-head button { background: #f0f0f0; border: none; border-radius: 999px; padding: 3px 12px; font-size: 12px; cursor: pointer; color: #3c3c3c; }
+#lobbyList { display: flex; flex-wrap: wrap; gap: 6px; }
+#lobbyList button { background: #eef4ff; border: 1px solid #cfdefc; color: #1d4ed8; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.lobby-empty { font-size: 12px; color: #b0b0b0; }
+#themeBtn { background: #f0f0f0; border: none; color: #3c3c3c; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; margin-left: 8px; }
+body.dark { background: #0e0e10; color: #f2f2f2; }
+body.dark header { background: #17181c; border-bottom-color: #2c2d33; }
+body.dark #online { color: #9a9aa3; }
+body.dark #leave, body.dark #adminBtn, body.dark #inviteBtn, body.dark #themeBtn { background: #2c2d33; color: #d7d7de; }
+body.dark #messages { background: #0e0e10; }
+body.dark .msg .bubble { background: #2c2d33; color: #f2f2f2; }
+body.dark .msg.mine .bubble { background: #2c6bed; color: #fff; }
+body.dark .msg .meta { color: #8a8a94; }
+body.dark .system, body.dark .dateline { background: #2c2d33; color: #9a9aa3; }
+body.dark #inputbar { background: #17181c; border-top-color: #2c2d33; }
+body.dark #text { background: #2c2d33; color: #f2f2f2; }
+body.dark #emojiPanel { background: #17181c; border-top-color: #2c2d33; }
+body.dark #emojiRow button:hover { background: #2c2d33; }
+body.dark #stickerRow img { background: #2c2d33; }
+body.dark #typingBar { background: #0e0e10; }
+body.dark #replyBar { background: #17181c; border-top-color: #2c2d33; }
+body.dark #mentionPopup { background: #17181c; border-top-color: #2c2d33; }
+body.dark #mentionPopup button { color: #f2f2f2; }
+body.dark #mentionPopup button:hover { background: #2c2d33; }
+body.dark #reactBar { background: #23242a; border-color: #3a3b44; }
+body.dark .reactions .chip { background: #2c2d33; border-color: #3a3b44; color: #f2f2f2; }
+body.dark #pinnedBar { background: #1c2440; border-bottom-color: #2c3a66; }
+body.dark #adminPanel, body.dark #announcePanel { background: #17181c; border-bottom-color: #2c2d33; }
+body.dark #memberList .member { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
+body.dark #announceInput { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
+body.dark #adminPanel select { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
+body.dark #join, body.dark #siteLogin { background: #0e0e10; }
+body.dark #join .card, body.dark #siteLogin .card { background: #17181c; border-color: #2c2d33; }
+body.dark #join input, body.dark #siteLogin input { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
+body.dark #avatarPanel button { background: #23242a; border-color: #3a3b44; }
+body.dark #lobby { border-top-color: #2c2d33; }
+body.dark #lobbyList button { background: #1c2440; border-color: #2c3a66; color: #a9c4f5; }
+body.dark .msg .linkcard { background: #23242a; border-color: #3a3b44; }
+body.dark .msg .lc-title { color: #f2f2f2; }
+body.dark .msg .quote { background: rgba(255,255,255,.08); }
 </style>
 </head>
 <body>
 <header>
   <h1 id="title">实时聊天室</h1>
-  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="leave">换房间</button></span>
+  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="themeBtn" title="深色/浅色">🌙</button><button id="leave">换房间</button></span>
 </header>
+<div id="pinnedBar"><span>📌</span><span class="txt" id="pinnedText"></span><button id="unpinBtn" style="display:none">取消置顶</button></div>
 <div id="announceBar"><span>📢</span><span class="txt" id="announceLatest"></span><button id="announceAllBtn">全部公告</button></div>
 <div id="announcePanel"></div>
 <div id="adminPanel">
@@ -128,12 +207,16 @@ header h1 { font-size: 17px; font-weight: 600; }
     <button id="announceBtn">发布公告</button>
   </div>
   <div id="memberList"></div>
+  <div id="bannedList"></div>
 </div>
 <div id="messages"></div>
 <div id="emojiPanel">
   <div id="emojiRow"></div>
   <div id="stickerRow"></div>
 </div>
+<div id="typingBar"></div>
+<div id="replyBar"><span class="txt" id="replyText"></span><button id="replyCancel">✕</button></div>
+<div id="mentionPopup"></div>
 <div id="inputbar">
   <button class="toolbtn" id="emojiBtn" title="表情">😀</button>
   <button class="toolbtn" id="imgBtn" title="发图片">🖼️</button>
@@ -179,6 +262,10 @@ header h1 { font-size: 17px; font-weight: 600; }
     <input type="file" id="avatarInput" accept="image/*" style="display:none">
     <button id="joinBtn">进入房间</button>
     <div id="joinErr"></div>
+    <div id="lobby">
+      <div class="lobby-head"><span>公开房间</span><button id="lobbyRefresh" type="button">刷新</button></div>
+      <div id="lobbyList"><span class="lobby-empty">暂无公开房间</span></div>
+    </div>
     <div class="tip">房间不存在会自动创建，创建者就是房主，密码就是这间房的锁；房间已存在则要输对密码才能进。人走光后房间删除，名字释放。</div>
   </div>
 </div>
@@ -217,6 +304,15 @@ var needAuth = false;
 var authed = false;
 var pendingJoin = false;
 var kickedFlag = false;
+var replyTarget = null;
+var lastDate = '';
+var lastName = '';
+var lastMinute = '';
+var membersCache = [];
+var bannedList = [];
+var pinnedMsg = null;
+var typingTimer = null;
+var lastTypingSent = 0;
 var siteLoginEl = document.getElementById('siteLogin');
 var sitePasswordInput = document.getElementById('sitePassword');
 var siteErrEl = document.getElementById('siteErr');
@@ -437,9 +533,28 @@ function previewCardHtml(p) {
 }
 
 function addMsg(m) {
+  if (m.date && m.date !== lastDate) {
+    var dl = document.createElement('div');
+    dl.className = 'dateline';
+    dl.textContent = m.date;
+    messagesEl.appendChild(dl);
+    lastDate = m.date;
+    lastName = '';
+    lastMinute = '';
+  }
+  var minute = (m.time || '').slice(0, 5);
+  var grouped = (m.name === lastName && minute === lastMinute && minute !== '');
+  lastName = m.name;
+  lastMinute = minute;
   var div = document.createElement('div');
-  div.className = 'msg' + (m.name === myName ? ' mine' : '');
+  div.className = 'msg' + (m.name === myName ? ' mine' : '') + (grouped ? ' grouped' : '');
   if (m.id) div.dataset.id = m.id;
+  if (m.name !== myName && m.text && m.text.indexOf('@' + myName) >= 0) {
+    div.classList.add('mentioned');
+    if (document.hidden) { ding(); notifyMe(m.name + ' @了你：' + m.text.slice(0, 60)); }
+  } else if (m.name !== myName && document.hidden && joined) {
+    ding();
+  }
   var body = '';
   if (m.type === 'img') {
     if (/^data:image\/(jpeg|png|gif|webp);base64,/.test(m.data || '')) {
@@ -461,16 +576,32 @@ function addMsg(m) {
     body = '<div class="bubble sticker">' + esc(m.text) + '</div>';
   } else {
     var pv = videoPreview(m.text);
-    body = '<div class="bubble">' + linkify(esc(m.text)) + (pv ? '<div class="preview">' + pv + '</div>' : '') + (m.preview ? previewCardHtml(m.preview) : '') + '</div>';
+    body = '<div class="bubble">' + quoteHtml(m.replyTo) + linkify(highlightMentions(esc(m.text))) + (pv ? '<div class="preview">' + pv + '</div>' : '') + (m.preview ? previewCardHtml(m.preview) : '') + '</div>';
   }
+  if (m.type === 'img' || m.type === 'sticker' || m.type === 'file') {
+    body = body.replace('<div class="bubble">', '<div class="bubble">' + quoteHtml(m.replyTo)).replace('<div class="bubble stickerimg">', '<div class="bubble stickerimg">' + quoteHtml(m.replyTo));
+  }
+  body += reactionsHtml(m.reactions);
   var delBtn = (isAdmin && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
-  div.innerHTML = '<div class="meta">' + avatarHtml(m.name, m.avatar) + esc(m.name) + ' · ' + esc(m.time) + delBtn + '</div>' + body;
+  var actBtns = m.id ? '<button class="actbtn reply" title="引用回复">回复</button><button class="actbtn react" title="表情回应">😊</button>' + (isAdmin ? '<button class="actbtn pin" title="置顶这条">置顶</button>' : '') : '';
+  div.innerHTML = '<div class="meta">' + avatarHtml(m.name, m.avatar) + esc(m.name) + ' · ' + esc(m.time) + actBtns + delBtn + '</div>' + body;
   var img = div.querySelector('img.pic');
-  if (img) img.addEventListener('click', function () { window.open(m.data, '_blank'); });
+  if (img) img.addEventListener('click', function () { openLightbox(m.data); });
   var del = div.querySelector('.del');
   if (del) del.addEventListener('click', function () {
     ws.send(JSON.stringify({ type: 'delete', msgId: m.id }));
   });
+  var rep = div.querySelector('.reply');
+  if (rep) rep.addEventListener('click', function () { setReply(m); });
+  var rct = div.querySelector('.react');
+  if (rct) rct.addEventListener('click', function (ev) { showReactBar(ev.currentTarget, m.id); });
+  var pn = div.querySelector('.pin');
+  if (pn) pn.addEventListener('click', function () {
+    ws.send(JSON.stringify({ type: 'pin', msgId: m.id }));
+  });
+  var q = div.querySelector('.quote');
+  if (q) q.addEventListener('click', function () { scrollToMsg(q.getAttribute('data-qid')); });
+  bindChips(div, m.id);
   div.querySelectorAll('.copybtn').forEach(function (b) {
     b.addEventListener('click', function () {
       var url = b.getAttribute('data-url');
@@ -514,6 +645,7 @@ function renderAnnouncements() {
 }
 
 function renderMembers(list) {
+  membersCache = list;
   memberListEl.innerHTML = '';
   list.forEach(function (mem) {
     var span = document.createElement('span');
@@ -545,6 +677,13 @@ function renderMembers(list) {
         ws.send(JSON.stringify({ type: 'kick', targetId: mem.id }));
       });
       span.appendChild(kb);
+      var bb = document.createElement('button');
+      bb.className = 'act kick';
+      bb.textContent = '拉黑';
+      bb.addEventListener('click', function () {
+        ws.send(JSON.stringify({ type: 'ban', targetId: mem.id }));
+      });
+      span.appendChild(bb);
     }
     memberListEl.appendChild(span);
   });
@@ -641,10 +780,19 @@ function connect() {
       titleEl.textContent = m.room + ' · 聊天室';
       countEl.textContent = m.count;
       messagesEl.innerHTML = '';
+      lastDate = '';
+      lastName = '';
+      lastMinute = '';
+      clearReply();
       m.history.forEach(addMsg);
       addSystem('已进入房间「' + m.room + '」' + (isOwner ? '（你是房主）' : isAdmin ? '（你是管理员）' : ''));
       renderMembers(m.members || []);
+      pinnedMsg = m.pinned || null;
+      renderPinned();
+      bannedList = m.banned || [];
+      renderBanned();
       renderAnnouncements();
+      if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
       applySettings();
       applyRole();
     } else if (m.type === 'msg' || m.type === 'img' || m.type === 'file' || m.type === 'sticker') {
@@ -657,6 +805,32 @@ function connect() {
         pdiv.appendChild(holder.firstChild);
         messagesEl.scrollTop = messagesEl.scrollHeight;
       }
+    } else if (m.type === 'typing') {
+      if (m.name !== myName) {
+        document.getElementById('typingBar').textContent = m.name + ' 正在输入…';
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(function () { document.getElementById('typingBar').textContent = ''; }, 3000);
+      }
+    } else if (m.type === 'reaction') {
+      var rdiv = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
+      if (rdiv) {
+        var old = rdiv.querySelector('.reactions');
+        var holder = document.createElement('div');
+        holder.innerHTML = reactionsHtml(m.reactions);
+        var fresh = holder.firstChild;
+        if (old && fresh) old.replaceWith(fresh);
+        else if (old) old.remove();
+        else if (fresh) rdiv.appendChild(fresh);
+        bindChips(rdiv, m.msgId);
+      }
+    } else if (m.type === 'pinned') {
+      pinnedMsg = m.pinned;
+      renderPinned();
+    } else if (m.type === 'banned') {
+      bannedList = m.list || [];
+      renderBanned();
+    } else if (m.type === 'roomList') {
+      renderLobby(m.rooms || []);
     } else if (m.type === 'deleted') {
       var el = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
       if (el) el.remove();
@@ -705,8 +879,12 @@ function doJoin() {
 function send() {
   var text = textInput.value.trim();
   if (!text || !ws || ws.readyState !== 1) return;
-  ws.send(JSON.stringify({ type: 'msg', text: text }));
+  var payload = { type: 'msg', text: text };
+  if (replyTarget) payload.replyTo = replyTarget;
+  ws.send(JSON.stringify(payload));
   textInput.value = '';
+  clearReply();
+  hideMentionPopup();
 }
 
 function handleImage(file) {
@@ -820,7 +998,202 @@ document.getElementById('siteLoginBtn').addEventListener('click', doSiteLogin);
 sitePasswordInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') doSiteLogin();
 });
+function msgSummary(m) {
+  if (m.type === 'img') return '[图片]';
+  if (m.type === 'sticker') return '[表情]';
+  if (m.type === 'file') return '[文件] ' + (m.fileName || '');
+  return (m.text || '').slice(0, 60);
+}
+function quoteHtml(replyTo) {
+  if (!replyTo) return '';
+  return '<div class="quote" data-qid="' + (replyTo.id || 0) + '"><b>' + esc(replyTo.name) + '</b>' + esc(replyTo.text) + '</div>';
+}
+function setReply(m) {
+  replyTarget = { id: m.id, name: m.name, text: msgSummary(m) };
+  document.getElementById('replyText').textContent = '引用 ' + m.name + '：' + replyTarget.text;
+  document.getElementById('replyBar').style.display = 'flex';
+  textInput.focus();
+}
+function clearReply() {
+  replyTarget = null;
+  document.getElementById('replyBar').style.display = 'none';
+}
+document.getElementById('replyCancel').addEventListener('click', clearReply);
+function scrollToMsg(id) {
+  var el = messagesEl.querySelector('[data-id="' + id + '"]');
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(function () { el.classList.remove('flash'); }, 1500);
+}
+function highlightMentions(escaped) {
+  var names = membersCache.map(function (m) { return m.name; }).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+  names.forEach(function (n) {
+    var en = esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    escaped = escaped.replace(new RegExp('(^|\\s)@' + en + '(?=\\s|$|[，。！？、,.!?;:])', 'g'), '$1<span class="mention">@' + esc(n) + '</span>');
+  });
+  return escaped;
+}
+function reactionsHtml(reactions) {
+  if (!reactions) return '';
+  var keys = Object.keys(reactions).filter(function (k) { return reactions[k] && reactions[k].length; });
+  if (!keys.length) return '';
+  return '<div class="reactions">' + keys.map(function (k) {
+    return '<button class="chip" data-emoji="' + esc(k) + '">' + esc(k) + ' ' + reactions[k].length + '</button>';
+  }).join('') + '</div>';
+}
+function bindChips(div, msgId) {
+  div.querySelectorAll('.chip').forEach(function (c) {
+    c.addEventListener('click', function () {
+      ws.send(JSON.stringify({ type: 'react', msgId: msgId, emoji: c.getAttribute('data-emoji') }));
+    });
+  });
+}
+var REACT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+var reactBarEl = document.getElementById('reactBar');
+var reactTargetId = 0;
+REACT_EMOJIS.forEach(function (e) {
+  var b = document.createElement('button');
+  b.textContent = e;
+  b.addEventListener('click', function () {
+    ws.send(JSON.stringify({ type: 'react', msgId: reactTargetId, emoji: e }));
+    reactBarEl.style.display = 'none';
+  });
+  reactBarEl.appendChild(b);
+});
+function showReactBar(btn, msgId) {
+  reactTargetId = msgId;
+  var r = btn.getBoundingClientRect();
+  reactBarEl.style.display = 'block';
+  reactBarEl.style.left = Math.max(8, r.left - 60) + 'px';
+  reactBarEl.style.top = Math.max(8, r.top - 48) + 'px';
+}
+document.addEventListener('click', function (ev) {
+  if (!reactBarEl.contains(ev.target) && !(ev.target.classList && ev.target.classList.contains('react'))) reactBarEl.style.display = 'none';
+});
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightbox').style.display = 'flex';
+}
+document.getElementById('lightbox').addEventListener('click', function () {
+  document.getElementById('lightbox').style.display = 'none';
+});
+var audioCtx = null;
+function ding() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    var o = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + 0.25);
+  } catch (e) {}
+}
+function notifyMe(text) {
+  if (window.Notification && Notification.permission === 'granted') {
+    try { new Notification('聊天室', { body: text }); } catch (e) {}
+  }
+}
+function renderPinned() {
+  var bar = document.getElementById('pinnedBar');
+  if (pinnedMsg) {
+    bar.style.display = 'flex';
+    document.getElementById('pinnedText').textContent = pinnedMsg.name + '：' + pinnedMsg.text;
+    document.getElementById('unpinBtn').style.display = isAdmin ? '' : 'none';
+  } else {
+    bar.style.display = 'none';
+  }
+}
+document.getElementById('pinnedBar').addEventListener('click', function (ev) {
+  if (pinnedMsg && ev.target.id !== 'unpinBtn') scrollToMsg(pinnedMsg.id);
+});
+document.getElementById('unpinBtn').addEventListener('click', function () {
+  ws.send(JSON.stringify({ type: 'unpin' }));
+});
+function renderBanned() {
+  var el = document.getElementById('bannedList');
+  el.innerHTML = '';
+  bannedList.forEach(function (n) {
+    var span = document.createElement('span');
+    span.className = 'banned';
+    span.appendChild(document.createTextNode('🚫 ' + n));
+    var b = document.createElement('button');
+    b.className = 'unban';
+    b.textContent = '解封';
+    b.addEventListener('click', function () {
+      ws.send(JSON.stringify({ type: 'unban', name: n }));
+    });
+    span.appendChild(b);
+    el.appendChild(span);
+  });
+}
+function requestRooms() {
+  if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms' }));
+}
+function renderLobby(rooms) {
+  var el = document.getElementById('lobbyList');
+  el.innerHTML = '';
+  if (!rooms.length) {
+    el.innerHTML = '<span class="lobby-empty">暂无公开房间</span>';
+    return;
+  }
+  rooms.forEach(function (r) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = r.name + '（' + r.count + '人）';
+    b.addEventListener('click', function () { roomInput.value = r.name; });
+    el.appendChild(b);
+  });
+}
+document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
+var _afterAuth = afterAuth;
+afterAuth = function () { _afterAuth(); requestRooms(); };
+function hideMentionPopup() { document.getElementById('mentionPopup').style.display = 'none'; }
+textInput.addEventListener('input', function () {
+  var nowTs = Date.now();
+  if (joined && ws && ws.readyState === 1 && nowTs - lastTypingSent > 2000) {
+    lastTypingSent = nowTs;
+    ws.send(JSON.stringify({ type: 'typing' }));
+  }
+  var v = textInput.value;
+  var m = v.match(/@([^\s@]*)$/);
+  var popup = document.getElementById('mentionPopup');
+  if (!m || !joined) { popup.style.display = 'none'; return; }
+  var kw = m[1];
+  var cands = membersCache.filter(function (mem) { return mem.name !== myName && mem.name.indexOf(kw) === 0; });
+  if (!cands.length) { popup.style.display = 'none'; return; }
+  popup.innerHTML = '';
+  cands.slice(0, 8).forEach(function (mem) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = '@' + mem.name;
+    b.addEventListener('click', function () {
+      textInput.value = v.replace(/@([^\s@]*)$/, '@' + mem.name + ' ');
+      popup.style.display = 'none';
+      textInput.focus();
+    });
+    popup.appendChild(b);
+  });
+  popup.style.display = 'block';
+});
+function applyTheme() {
+  var dark = localStorage.getItem('chat_theme') === 'dark';
+  document.body.classList.toggle('dark', dark);
+  document.getElementById('themeBtn').textContent = dark ? '☀️' : '🌙';
+}
+document.getElementById('themeBtn').addEventListener('click', function () {
+  var dark = document.body.classList.contains('dark');
+  localStorage.setItem('chat_theme', dark ? 'light' : 'dark');
+  applyTheme();
+});
+applyTheme();
 connect();
 </script>
+<div id="lightbox"><img id="lightboxImg" alt="大图"></div>
+<div id="reactBar"></div>
 </body>
 </html>

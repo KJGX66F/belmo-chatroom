@@ -29,12 +29,24 @@ const MAX_ANNOUNCE = 200;    // 公告最长 200 字
 const MAX_ANNOUNCEMENTS = 20; // 每间房保留最近 20 条公告
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
+const manifestJson = fs.readFileSync(path.join(__dirname, 'public', 'manifest.json'));
+const icon192 = fs.readFileSync(path.join(__dirname, 'public', 'icon-192.png'));
+const icon512 = fs.readFileSync(path.join(__dirname, 'public', 'icon-512.png'));
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/' || url === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(indexHtml);
+  } else if (url === '/manifest.json') {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+    res.end(manifestJson);
+  } else if (url === '/icon-192.png') {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.end(icon192);
+  } else if (url === '/icon-512.png') {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.end(icon512);
   } else if (url === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
@@ -51,6 +63,25 @@ let msgSeq = 0;
 
 function now() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+function todayStr() {
+  return new Date().toLocaleDateString('zh-CN');
+}
+
+function summaryOf(entry) {
+  if (entry.type === 'msg') return String(entry.text || '').slice(0, 80);
+  if (entry.type === 'img') return '[图片]';
+  if (entry.type === 'sticker') return '[表情]';
+  if (entry.type === 'file') return '[文件] ' + (entry.fileName || '');
+  return '';
+}
+
+function sendBanned(room) {
+  const data = JSON.stringify({ type: 'banned', list: [...room.banned] });
+  for (const client of room.members) {
+    if ((client.isOwner || client.isAdmin) && client.readyState === 1) client.send(data);
+  }
 }
 
 function hashPw(pw) {
@@ -98,6 +129,7 @@ function sendMembers(room) {
 
 function pushHistory(room, entry) {
   entry.id = ++msgSeq;
+  entry.date = todayStr();
   room.history.push(entry);
   while (room.history.length > MAX_HISTORY) room.history.shift();
   let bytes = room.history.reduce((s, e) => s + (e.data ? e.data.length : 0), 0);
@@ -236,6 +268,8 @@ wss.on('connection', (ws) => {
           settings: defaultSettings(),
           admins: new Set(),       // 管理员昵称集合（同昵称重进仍是管理员）
           inviteBanned: new Set(), // 被禁邀请的昵称集合
+          banned: new Set(),       // 拉黑名单（昵称），被拉黑者进不来
+          pinned: null,            // 置顶消息 {id, name, text, time}
           announcements: [],
         };
         rooms.set(roomName, room);
@@ -247,6 +281,10 @@ wss.on('connection', (ws) => {
         }
         // 房主凭令牌认回身份（浏览器本地保存）
         isOwner = !!msg.ownerToken && msg.ownerToken === room.ownerToken;
+        if (!isOwner && room.banned.has(name)) {
+          ws.send(JSON.stringify({ type: 'error', message: '你已被该房间拉黑' }));
+          return;
+        }
       }
       ws.name = name;
       ws.avatar = cleanAvatar(msg.avatar);
@@ -264,6 +302,8 @@ wss.on('connection', (ws) => {
         isAdmin: ws.isAdmin,
         canInvite: canInviteOf(room, ws),
         announcements: room.announcements,
+        pinned: room.pinned,
+        banned: (isOwner || ws.isAdmin) ? [...room.banned] : undefined,
         ownerToken: isOwner ? room.ownerToken : undefined,
         inviteToken: inviteToken(roomName),
         selfId: ws.uid,
@@ -271,6 +311,15 @@ wss.on('connection', (ws) => {
       }));
       roomBroadcast(room, { type: 'system', text: name + ' 进入了聊天室', count: room.members.size });
       sendMembers(room);
+      return;
+    }
+
+    if (msg.type === 'rooms') {
+      if (!ws.authed) return;
+      const list = [...rooms.entries()]
+        .filter(([, r]) => !r.passwordHash)
+        .map(([n, r]) => ({ name: n, count: r.members.size }));
+      ws.send(JSON.stringify({ type: 'roomList', rooms: list }));
       return;
     }
 
@@ -292,7 +341,16 @@ wss.on('connection', (ws) => {
         }
       }
       if (rateLimited(ws)) return;
-      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now() });
+      let replyTo = null;
+      if (msg.replyTo && typeof msg.replyTo === 'object') {
+        replyTo = {
+          id: Number(msg.replyTo.id) || 0,
+          name: String(msg.replyTo.name || '').slice(0, MAX_NAME),
+          text: String(msg.replyTo.text || '').slice(0, 100),
+        };
+        if (!replyTo.name && !replyTo.text) replyTo = null;
+      }
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo });
       roomBroadcast(room, entry);
       // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过）
       const urlMatch = text.match(/https?:\/\/[^\s<]+/);
@@ -348,6 +406,27 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'typing') {
+      roomBroadcast(room, { type: 'typing', name: ws.name || '访客' });
+      return;
+    }
+
+    if (msg.type === 'react') {
+      const emoji = String(msg.emoji || '').slice(0, 8);
+      if (!emoji) return;
+      const entry = room.history.find((e) => e.id === msg.msgId);
+      if (!entry) return;
+      entry.reactions = entry.reactions || {};
+      const list = entry.reactions[emoji] || [];
+      const idx = list.indexOf(ws.name);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(ws.name);
+      if (list.length) entry.reactions[emoji] = list;
+      else delete entry.reactions[emoji];
+      roomBroadcast(room, { type: 'reaction', msgId: entry.id, reactions: entry.reactions });
+      return;
+    }
+
     // 以下为管理操作：房主和管理员可做（管理员不能动房主和其他管理员）
     if (!ws.isOwner && !ws.isAdmin) return;
 
@@ -370,6 +449,45 @@ wss.on('connection', (ws) => {
     if (msg.type === 'delete') {
       room.history = room.history.filter((e) => e.id !== msg.msgId);
       roomBroadcast(room, { type: 'deleted', msgId: msg.msgId });
+      return;
+    }
+
+    if (msg.type === 'ban') {
+      for (const client of room.members) {
+        if (client.uid === msg.targetId && client !== ws) {
+          if (!ws.isOwner && (client.isOwner || client.isAdmin)) return;
+          if (client.isOwner) return;
+          room.banned.add(client.name);
+          client.kicked = true;
+          try { client.send(JSON.stringify({ type: 'kicked' })); } catch {}
+          room.members.delete(client);
+          client.close();
+          roomBroadcast(room, { type: 'system', text: (client.name || '访客') + ' 被拉黑移出房间', count: room.members.size });
+          sendMembers(room);
+          sendBanned(room);
+          break;
+        }
+      }
+      return;
+    }
+
+    if (msg.type === 'unban') {
+      room.banned.delete(String(msg.name || ''));
+      sendBanned(room);
+      return;
+    }
+
+    if (msg.type === 'pin') {
+      const entry = room.history.find((e) => e.id === msg.msgId);
+      if (!entry) return;
+      room.pinned = { id: entry.id, name: entry.name, text: summaryOf(entry), time: entry.time };
+      roomBroadcast(room, { type: 'pinned', pinned: room.pinned });
+      return;
+    }
+
+    if (msg.type === 'unpin') {
+      room.pinned = null;
+      roomBroadcast(room, { type: 'pinned', pinned: null });
       return;
     }
 
