@@ -230,6 +230,19 @@ body.dark .msg .quote { background: rgba(255,255,255,.08); }
 .msg .lazyph { background: rgba(0,0,0,.05); border-radius: 10px; padding: 18px 22px; font-size: 13px; color: #757575; cursor: pointer; text-align: center; }
 body.font-s .msg .bubble { font-size: 13px; }
 body.font-l .msg .bubble { font-size: 17px; }
+@media (min-width: 641px) {
+  header, #announceBar, #announcePanel, #adminPanel, #pinnedBar, #searchBar, #messages, #emojiPanel, #pollForm, #editBar, #typingBar, #replyBar, #inputbar { width: 100%; max-width: 980px; margin-left: auto; margin-right: auto; }
+  .msg { max-width: 68%; }
+  .msg .bubble { font-size: 16px; padding: 11px 15px; }
+  body.font-s .msg .bubble { font-size: 14px; }
+  body.font-l .msg .bubble { font-size: 18px; }
+  .msg .meta { font-size: 13px; }
+  header h1 { font-size: 19px; }
+  .msg img.pic { max-width: 320px; max-height: 320px; }
+  .msg video.vid { max-width: 360px; }
+  .msg .bubble.stickerimg img { max-width: 200px; max-height: 200px; }
+  #text { font-size: 16px; }
+}
 body.dark #searchBar, body.dark #pollForm { background: #17181c; border-top-color: #2c2d33; }
 body.dark #searchBar input, body.dark #pollForm input { background: #23242a; border-color: #3a3b44; color: #f2f2f2; }
 body.dark #searchBar button, body.dark .poll-actions button { background: #2c2d33; color: #d7d7de; }
