@@ -381,6 +381,7 @@ wss.on('connection', (ws) => {
         // 新房间：第一个进来的人是房主，可设密码加锁（留空 = 不加锁）
         room = {
           passwordHash: password ? hashPw(password) : null,
+          passwordPlain: password || null, // 仅发给房主本人查看（房间数据只存内存，重启即清）
           ownerToken: crypto.randomBytes(16).toString('hex'),
           members: new Set(),
           history: [],
@@ -434,6 +435,7 @@ wss.on('connection', (ws) => {
         pinned: room.pinned,
         banned: (isOwner || ws.isAdmin) ? [...room.banned] : undefined,
         ownerToken: isOwner ? room.ownerToken : undefined,
+        roomPassword: isOwner ? (room.passwordPlain || '') : undefined,
         inviteToken: inviteToken(roomName),
         selfId: ws.uid,
         members: memberList(room),
@@ -727,6 +729,8 @@ wss.on('connection', (ws) => {
     if (msg.type === 'setRoomPassword') {
       const pw = String(msg.password || '').trim().slice(0, MAX_PASSWORD);
       room.passwordHash = pw ? hashPw(pw) : null;
+      room.passwordPlain = pw || null;
+      ws.send(JSON.stringify({ type: 'roomPassword', password: pw }));
       roomBroadcast(room, { type: 'system', text: pw ? '房主修改了房间密码' : '房主取消了房间密码（房间已解锁）', count: room.members.size });
       return;
     }

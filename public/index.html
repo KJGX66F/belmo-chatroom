@@ -333,7 +333,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <label>慢速模式 <select id="setSlowMode"><option value="0">关</option><option value="3">3秒</option><option value="5">5秒</option><option value="10">10秒</option><option value="30">30秒</option></select></label>
     <label>空房保留 <select id="setKeepDays"><option value="7">7天</option><option value="30">30天</option><option value="custom">自定义</option></select><input id="setKeepCustom" type="number" min="1" max="3650" style="display:none;width:70px" placeholder="天数"></label>
     <label>房间简介 <input id="setDesc" maxlength="100" placeholder="新人进来先看到这句话"></label>
-    <label>房间密码 <input id="setRoomPw" type="password" maxlength="30" placeholder="留空=不加锁"></label><button id="setRoomPwBtn" type="button">改密码</button>
+    <label>房间密码 <input id="setRoomPw" type="password" maxlength="30" placeholder="未设置，留空=不加锁"></label><button id="setRoomPwEye" type="button" title="查看密码" style="display:none">👁</button><button id="setRoomPwBtn" type="button">改密码</button>
     <button id="deleteRoomBtn" style="background:#dc2626;color:#fff;border:none;border-radius:999px;padding:6px 14px;cursor:pointer">🗑 删除房间</button>
   </div>
   <div id="announceRow">
@@ -382,6 +382,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
       <input id="sitePassword" type="password" placeholder="输入站长设置的密码">
     </div>
     <button id="siteLoginBtn">进入</button>
+    <button id="siteCancel" type="button" style="display:none;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:10px;font-size:14px;cursor:pointer;margin-top:8px;width:100%">取消，回到当前房间</button>
     <div id="siteErr"></div>
     <div class="tip">这个聊天站设了访问密码，没有密码无法进入任何房间。</div>
   </div>
@@ -479,6 +480,7 @@ var announcements = [];
 var settings = { showHistory: true, allowText: true, allowImage: true, allowLink: true, allowFile: true, inviteMode: 'all' };
 var myRoom = '';
 var pendingRoom = '';
+var wantRoom = '';
 var myPassword = '';
 var myName = localStorage.getItem('chat_name') || '';
 if (myName) nameInput.value = myName;
@@ -987,6 +989,13 @@ function applyRole() {
   if (!isAdmin) adminPanel.style.display = 'none';
 }
 
+var currentRoomPw = '';
+function renderRoomPw() {
+  var inp = document.getElementById('setRoomPw');
+  var eye = document.getElementById('setRoomPwEye');
+  if (currentRoomPw) { inp.value = currentRoomPw; inp.type = 'password'; eye.style.display = ''; }
+  else { inp.value = ''; inp.type = 'password'; eye.style.display = 'none'; }
+}
 function applySettings() {
   document.getElementById('setHistory').checked = settings.showHistory;
   document.getElementById('setText').checked = settings.allowText;
@@ -1051,7 +1060,8 @@ function connect() {
       authed = true;
       siteLoginEl.style.display = 'none';
       siteErrEl.textContent = '';
-      if (inviteParam && !joined) doJoin();
+      if (wantRoom && joined) { roomInput.value = wantRoom; wantRoom = ''; doJoin(); }
+      else if (inviteParam && !joined) doJoin();
       else afterAuth();
     } else if (m.type === 'auth-error') {
       localStorage.removeItem('chat_site_pw');
@@ -1059,11 +1069,15 @@ function connect() {
       siteErrEl.textContent = m.message;
     } else if (m.type === 'error') {
       setJoinBusy(false);
+      if (m.message.indexOf('邀请链接') >= 0) wantRoom = pendingRoom;
       pendingRoom = '';
       joinErrEl.textContent = m.message;
-      if (m.message.indexOf('邀请链接') >= 0) { joinEl.style.display = 'none'; siteLoginEl.style.display = 'flex'; }
+      if (m.message.indexOf('邀请链接') >= 0) { joinEl.style.display = 'none'; siteLoginEl.style.display = 'flex'; document.getElementById('siteCancel').style.display = joined ? 'block' : 'none'; }
       else if (joined) { joinEl.style.display = 'flex'; document.getElementById('joinCancel').style.display = 'block'; }
       if (m.message.indexOf('密码') >= 0) passwordInput.focus();
+    } else if (m.type === 'roomPassword') {
+      currentRoomPw = m.password || '';
+      renderRoomPw();
     } else if (m.type === 'notice') {
       addSystem(m.message);
     } else if (m.type === 'roomDeleted') {
@@ -1095,6 +1109,8 @@ function connect() {
       settings = m.settings || settings;
       announcements = m.announcements || [];
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
+      currentRoomPw = m.roomPassword || '';
+      renderRoomPw();
       setJoinBusy(false);
       joinEl.style.display = 'none';
       titleEl.textContent = m.room + ' · 聊天室';
@@ -1368,7 +1384,10 @@ document.getElementById('setRoomPwBtn').addEventListener('click', function () {
   if (!ws || ws.readyState !== 1) return;
   var pwEl = document.getElementById('setRoomPw');
   ws.send(JSON.stringify({ type: 'setRoomPassword', password: pwEl.value }));
-  pwEl.value = '';
+});
+document.getElementById('setRoomPwEye').addEventListener('click', function () {
+  var inp = document.getElementById('setRoomPw');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
 });
 document.getElementById('joinBtn').addEventListener('click', doJoin);
 document.getElementById('joinCancel').addEventListener('click', function () {
@@ -1455,6 +1474,10 @@ function doSiteLogin() {
   else { siteErrEl.textContent = '正在连接服务器，请稍候…'; connect(); }
 }
 document.getElementById('siteLoginBtn').addEventListener('click', doSiteLogin);
+document.getElementById('siteCancel').addEventListener('click', function () {
+  siteLoginEl.style.display = 'none';
+  wantRoom = '';
+});
 sitePasswordInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') doSiteLogin();
 });
