@@ -8,6 +8,11 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const SITE_PASSWORD = process.env.SITE_PASSWORD || ''; // 站点密码：设置后没密码进不了任何房间；不设则公开
+
+// 邀请链接令牌：用站点密码对房间名做 HMAC，持邀请链接可免站点密码进指定房间
+function inviteToken(room) {
+  return crypto.createHmac('sha256', SITE_PASSWORD || 'no-site-password').update(room).digest('hex').slice(0, 16);
+}
 const MAX_HISTORY = 50;      // 每间房内存里保留最近 50 条，新人进来能看到
 const MAX_TEXT = 500;        // 单条消息最长 500 字
 const MAX_NAME = 20;         // 昵称最长 20 字
@@ -190,10 +195,26 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'auth-invite') {
+      const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
+      if (roomName && String(msg.token || '') === inviteToken(roomName)) {
+        ws.authed = true;
+        ws.inviteRoom = roomName; // 邀请登录只能进这个房间
+        ws.send(JSON.stringify({ type: 'auth-ok' }));
+      } else {
+        ws.send(JSON.stringify({ type: 'auth-error', message: '邀请链接无效' }));
+      }
+      return;
+    }
+
     if (msg.type === 'join') {
       if (ws.room) return; // 已加入，不重复处理
       if (!ws.authed) {
         ws.send(JSON.stringify({ type: 'error', message: '请先输入站点密码' }));
+        return;
+      }
+      if (ws.inviteRoom && String(msg.room || '').trim().slice(0, MAX_ROOM) !== ws.inviteRoom) {
+        ws.send(JSON.stringify({ type: 'error', message: '邀请链接只能进入指定房间' }));
         return;
       }
       const roomName = String(msg.room || '').trim().slice(0, MAX_ROOM);
@@ -244,6 +265,7 @@ wss.on('connection', (ws) => {
         canInvite: canInviteOf(room, ws),
         announcements: room.announcements,
         ownerToken: isOwner ? room.ownerToken : undefined,
+        inviteToken: inviteToken(roomName),
         selfId: ws.uid,
         members: memberList(room),
       }));

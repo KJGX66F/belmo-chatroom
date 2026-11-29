@@ -228,7 +228,11 @@ var myRoom = '';
 var myPassword = '';
 var myName = localStorage.getItem('chat_name') || '';
 if (myName) nameInput.value = myName;
-var savedRoom = new URLSearchParams(location.search).get('room') || localStorage.getItem('chat_room') || '';
+var urlParams = new URLSearchParams(location.search);
+var roomParam = urlParams.get('room');
+var inviteParam = urlParams.get('invite') || '';
+var myInviteToken = '';
+var savedRoom = roomParam || localStorage.getItem('chat_room') || '';
 if (savedRoom) roomInput.value = savedRoom;
 
 var EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😭','😱','😡','🥳','😴','🤯','👍','👎','👏','🙏','💪','🔥','❤️','💔','🎉','🎁','🍺','🍜','🐱','🐶','🐼','🦊','🐷','🌹','⭐','🌙','☀️','⚡','💰','🚗','✈️','🏠','📱','💻','🎮','⚽','🏀','🍎'];
@@ -580,6 +584,8 @@ function connect() {
       if (!needAuth) {
         authed = true;
         afterAuth();
+      } else if (inviteParam && roomParam) {
+        ws.send(JSON.stringify({ type: 'auth-invite', room: roomParam, token: inviteParam }));
       } else {
         var savedPw = localStorage.getItem('chat_site_pw');
         if (savedPw) ws.send(JSON.stringify({ type: 'auth', password: savedPw }));
@@ -589,7 +595,8 @@ function connect() {
       authed = true;
       siteLoginEl.style.display = 'none';
       siteErrEl.textContent = '';
-      afterAuth();
+      if (inviteParam && !joined) doJoin();
+      else afterAuth();
     } else if (m.type === 'auth-error') {
       localStorage.removeItem('chat_site_pw');
       siteLoginEl.style.display = 'flex';
@@ -610,6 +617,7 @@ function connect() {
       joined = true;
       isOwner = !!m.isOwner;
       isAdmin = !!m.isAdmin;
+      myInviteToken = m.inviteToken || '';
       canInvite = !!m.canInvite;
       selfId = m.selfId || '';
       settings = m.settings || settings;
@@ -737,7 +745,7 @@ adminBtn.addEventListener('click', function () {
   adminPanel.style.display = adminPanel.style.display === 'block' ? 'none' : 'block';
 });
 inviteBtn.addEventListener('click', function () {
-  var link = location.origin + '/?room=' + encodeURIComponent(myRoom);
+  var link = location.origin + '/?room=' + encodeURIComponent(myRoom) + (myInviteToken ? '&invite=' + myInviteToken : '');
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(link).then(function () {
       addSystem('邀请链接已复制，发给朋友打开就能进房（加锁房间记得把密码另外告诉他）');
