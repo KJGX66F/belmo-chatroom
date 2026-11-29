@@ -641,7 +641,7 @@ function buildBody(m) {
   }
   if (m.type === 'voice') {
     if (m.lazy) return '<div class="bubble">' + q + '<div class="lazyph">🎤 点击加载语音（' + (m.duration || 1) + '秒）</div></div>';
-    var vext = (m.data || '').indexOf('data:audio/mp4') === 0 ? 'm4a' : (m.data || '').indexOf('data:audio/ogg') === 0 ? 'ogg' : 'webm';
+    var vext = (m.data || '').indexOf('data:audio/wav') === 0 ? 'wav' : (m.data || '').indexOf('data:audio/mp4') === 0 ? 'm4a' : (m.data || '').indexOf('data:audio/ogg') === 0 ? 'ogg' : 'webm';
     return '<div class="bubble">' + q + '<div class="voicebox"><audio class="voice" controls preload="none" src="' + m.data + '"></audio><span class="voicedur">' + (m.duration || 1) + '秒</span><a class="voicedl" href="' + m.data + '" download="语音.' + vext + '">下载</a></div></div>';
   }
   if (m.type === 'poll') {
@@ -693,6 +693,16 @@ function bindPoll(div, m) {
 }
 
 function bindMedia(div, m) {
+  var au = div.querySelector('audio.voice');
+  if (au) au.addEventListener('loadedmetadata', function () {
+    if (au.duration === Infinity) {
+      au.currentTime = 1e101;
+      au.addEventListener('timeupdate', function fix() {
+        au.removeEventListener('timeupdate', fix);
+        au.currentTime = 0;
+      });
+    }
+  });
   var img = div.querySelector('img.pic, .stickerimg img');
   if (img) img.addEventListener('click', function () { openLightbox(m.data); });
   var lz = div.querySelector('.lazyph');
@@ -1577,16 +1587,17 @@ function startVoice() {
       voiceState = 'idle';
       setVoiceBtn();
       var dur = Math.max(1, Math.round((Date.now() - voiceStart) / 1000));
-      var blob = new Blob(voiceChunks, { type: (mediaRecorder.mimeType || 'audio/webm').split(';')[0] });
-      if (blob.size > 1100 * 1024) { addSystem('语音太长了，控制在 1 分钟内'); return; }
-      var reader = new FileReader();
-      reader.onload = function () {
-        var payload = { type: 'voice', data: reader.result, duration: dur };
-        if (replyTarget) payload.replyTo = replyTarget;
-        ws.send(JSON.stringify(payload));
-        clearReply();
-      };
-      reader.readAsDataURL(blob);
+      var rawBlob = new Blob(voiceChunks, { type: (mediaRecorder.mimeType || 'audio/webm').split(';')[0] });
+      blobToWavDataUrl(rawBlob, function (dataUrl) {
+        if (!dataUrl) {
+          var reader = new FileReader();
+          reader.onload = function () { sendVoice(reader.result, dur); };
+          reader.readAsDataURL(rawBlob);
+          return;
+        }
+        if (dataUrl.length > 2200 * 1024) { addSystem('语音太长了，控制在 1 分钟内'); return; }
+        sendVoice(dataUrl, dur);
+      });
     };
     mediaRecorder.start();
     voiceStart = Date.now();
@@ -1601,6 +1612,57 @@ function startVoice() {
 }
 function stopVoice() {
   if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+}
+function sendVoice(data, dur) {
+  var payload = { type: 'voice', data: data, duration: dur };
+  if (replyTarget) payload.replyTo = replyTarget;
+  ws.send(JSON.stringify(payload));
+  clearReply();
+}
+function encodeWav(samples, sampleRate) {
+  var buffer = new ArrayBuffer(44 + samples.length * 2);
+  var view = new DataView(buffer);
+  function writeStr(off, s) { for (var i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); }
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (var i = 0; i < samples.length; i++) {
+    var s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return buffer;
+}
+function blobToWavDataUrl(blob, cb) {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !window.OfflineAudioContext) { cb(null); return; }
+  blob.arrayBuffer().then(function (buf) {
+    var ctx = new AC();
+    return ctx.decodeAudioData(buf).then(function (audioBuffer) {
+      var targetRate = 16000;
+      var offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(audioBuffer.duration * targetRate)), targetRate);
+      var src = offline.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(offline.destination);
+      src.start();
+      return offline.startRendering().then(function (rendered) {
+        var wav = encodeWav(rendered.getChannelData(0), targetRate);
+        var reader = new FileReader();
+        reader.onload = function () { cb(reader.result); };
+        reader.onerror = function () { cb(null); };
+        reader.readAsDataURL(new Blob([wav], { type: 'audio/wav' }));
+      });
+    });
+  }).catch(function () { cb(null); });
 }
 voiceBtn.addEventListener('click', function () {
   if (voiceState === 'idle') startVoice();
