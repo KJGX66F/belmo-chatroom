@@ -312,7 +312,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
 <div id="main">
 <header>
   <button id="menuBtn" title="房间列表">☰</button><h1 id="title">实时聊天室</h1>
-  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="searchBtn" title="搜索消息">🔍</button><button id="exportBtn" title="导出聊天记录">⬇️</button><button id="fontBtn" title="字体大小">A</button><button id="themeBtn" title="深色/浅色">🌙</button><button id="leave">换房间</button></span>
+  <span id="online">在线 <b id="count">0</b> 人 <span id="status"></span><button id="inviteBtn" style="display:none">🔗 邀请</button><button id="adminBtn" style="display:none">⚙️ 管理</button><button id="searchBtn" title="搜索消息">🔍</button><button id="exportBtn" title="导出聊天记录">⬇️</button><button id="fontBtn" title="字体大小">A</button><button id="themeBtn" title="深色/浅色">🌙</button><button id="leave">退出房间</button></span>
 </header>
 <div id="pinnedBar"><span>📌</span><span class="txt" id="pinnedText"></span><button id="unpinBtn" style="display:none">取消置顶</button></div>
 <div id="announceBar"><span>📢</span><span class="txt" id="announceLatest"></span><button id="announceAllBtn">全部公告</button></div>
@@ -328,6 +328,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
     <label>慢速模式 <select id="setSlowMode"><option value="0">关</option><option value="3">3秒</option><option value="5">5秒</option><option value="10">10秒</option><option value="30">30秒</option></select></label>
     <label>空房保留 <select id="setKeepDays"><option value="7">7天</option><option value="30">30天</option><option value="custom">自定义</option></select><input id="setKeepCustom" type="number" min="1" max="3650" style="display:none;width:70px" placeholder="天数"></label>
     <label>房间简介 <input id="setDesc" maxlength="100" placeholder="新人进来先看到这句话"></label>
+    <button id="deleteRoomBtn" style="background:#dc2626;color:#fff;border:none;border-radius:999px;padding:6px 14px;cursor:pointer">🗑 删除房间</button>
   </div>
   <div id="announceRow">
     <input id="announceInput" maxlength="200" placeholder="输入公告内容，发布后全员可见">
@@ -1049,6 +1050,16 @@ function connect() {
       if (ws) ws.close();
     } else if (m.type === 'notice') {
       addSystem(m.message);
+    } else if (m.type === 'roomDeleted') {
+      joined = false;
+      kickedFlag = true;
+      try {
+        var arr = JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]').filter(function (x) { return x !== myRoom; });
+        localStorage.setItem('chat_recent_rooms', JSON.stringify(arr));
+      } catch (e) {}
+      joinEl.style.display = 'flex';
+      joinErrEl.textContent = '房间已被房主删除';
+      if (ws) ws.close();
     } else if (m.type === 'kicked') {
       joined = false;
       kickedFlag = true;
@@ -1321,7 +1332,7 @@ function pushSettings() {
 
 document.getElementById('joinBtn').addEventListener('click', doJoin);
 document.getElementById('send').addEventListener('click', send);
-document.getElementById('leave').addEventListener('click', function () { location.reload(); });
+document.getElementById('leave').addEventListener('click', function () { location.href = '/'; });
 adminBtn.addEventListener('click', function () {
   adminPanel.style.display = adminPanel.style.display === 'block' ? 'none' : 'block';
 });
@@ -1349,6 +1360,10 @@ document.getElementById('announceBtn').addEventListener('click', function () {
 });
 document.getElementById('setKeepDays').addEventListener('change', function () {
   document.getElementById('setKeepCustom').style.display = this.value === 'custom' ? '' : 'none';
+});
+document.getElementById('deleteRoomBtn').addEventListener('click', function () {
+  if (!confirm('确定删除这个房间吗？聊天记录会一起没了，房间里的人都会被移出。')) return;
+  ws.send(JSON.stringify({ type: 'deleteRoom' }));
 });
 document.getElementById('emojiBtn').addEventListener('click', function () {
   emojiPanel.style.display = emojiPanel.style.display === 'block' ? 'none' : 'block';

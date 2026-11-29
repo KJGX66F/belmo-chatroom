@@ -697,6 +697,17 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'deleteRoom') {
+      if (!ws.isOwner) return;
+      roomBroadcast(room, { type: 'roomDeleted' });
+      for (const client of [...room.members]) {
+        client.kicked = true;
+        try { client.close(); } catch {}
+      }
+      rooms.delete(ws.room);
+      return;
+    }
+
     if (msg.type === 'settings') {
       const s = msg.settings || {};
       for (const k of ['showHistory', 'allowText', 'allowImage', 'allowLink', 'allowFile']) {
