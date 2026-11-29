@@ -401,7 +401,7 @@ wss.on('connection', (ws) => {
         }
         // 房主凭令牌认回身份（浏览器本地保存）
         isOwner = !!msg.ownerToken && msg.ownerToken === room.ownerToken;
-        if (!isOwner && room.banned.has(name)) {
+        if (!isOwner && ws.authVia !== 'site' && room.banned.has(name)) {
           ws.send(JSON.stringify({ type: 'error', message: '你已被该房间拉黑' }));
           return;
         }
@@ -418,8 +418,8 @@ wss.on('connection', (ws) => {
       ws.name = name;
       ws.avatar = cleanAvatar(msg.avatar);
       ws.room = roomName;
-      ws.isOwner = isOwner;
-      ws.isAdmin = isOwner || room.admins.has(name);
+      ws.isOwner = isOwner || ws.authVia === 'site'; // 站长在任何房间都有管理权（但不发房主令牌，令牌只给真正的房主）
+      ws.isAdmin = ws.isOwner || room.admins.has(name);
       room.members.add(ws);
       ws.send(JSON.stringify({
         type: 'welcome',
@@ -427,14 +427,14 @@ wss.on('connection', (ws) => {
         count: room.members.size,
         history: room.settings.showHistory ? room.history.map((e) => (e.data && e.data.length > LAZY_DATA ? { ...e, data: '', lazy: true } : e)) : [],
         settings: room.settings,
-        isOwner,
+        isOwner: ws.isOwner,
         isAdmin: ws.isAdmin,
         canInvite: canInviteOf(room, ws),
         announcements: room.announcements,
         pinned: room.pinned,
-        banned: (isOwner || ws.isAdmin) ? [...room.banned] : undefined,
+        banned: (ws.isOwner || ws.isAdmin) ? [...room.banned] : undefined,
         ownerToken: isOwner ? room.ownerToken : undefined,
-        roomPassword: isOwner ? (room.passwordPlain || '') : undefined,
+        roomPassword: ws.isOwner ? (room.passwordPlain || '') : undefined,
         inviteToken: inviteToken(roomName),
         selfId: ws.uid,
         members: memberList(room),
