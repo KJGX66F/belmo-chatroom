@@ -103,6 +103,65 @@ function pushHistory(room, entry) {
   return entry;
 }
 
+// 链接预览：抓网页的 og:title / og:image / og:description 生成卡片（带缓存）
+const previewCache = new Map();
+const ALLOW_PRIVATE_PREVIEW = process.env.PREVIEW_ALLOW_PRIVATE === '1'; // 仅本地测试用
+
+function isPrivateHost(host) {
+  if (ALLOW_PRIVATE_PREVIEW) return false;
+  return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(host) || host.endsWith('.local');
+}
+
+function decodeEntities(s) {
+  return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
+}
+
+async function fetchPreview(url) {
+  if (previewCache.has(url)) return previewCache.get(url);
+  let result = null;
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol) || isPrivateHost(u.hostname)) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ChatPreview/1.0)' } });
+    clearTimeout(timer);
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('text/html') && res.body) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (total < 200 * 1024) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        total += value.length;
+      }
+      try { await reader.cancel(); } catch {}
+      const html = Buffer.concat(chunks).toString('utf8');
+      const get = (prop) => {
+        const m = html.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + prop + '["\'][^>]+content=["\']([^"\']*)["\']', 'i'))
+          || html.match(new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:property|name)=["\']' + prop + '["\']', 'i'));
+        return m ? decodeEntities(m[1]) : '';
+      };
+      let title = get('og:title');
+      if (!title) {
+        const t = html.match(/<title[^>]*>([^<]*)<\/title>/i);
+        title = t ? decodeEntities(t[1].trim()) : '';
+      }
+      let image = get('og:image');
+      if (image) { try { image = new URL(image, url).href; } catch { image = ''; } }
+      const desc = get('og:description') || get('description');
+      if (title || image) {
+        result = { url, title: title.slice(0, 120), image, desc: desc.slice(0, 160), domain: u.hostname };
+      }
+    }
+  } catch { result = null; }
+  if (previewCache.size > 200) previewCache.clear();
+  previewCache.set(url, result);
+  return result;
+}
+
 function rateLimited(ws) {
   const t = Date.now();
   if (ws.lastMsgAt && t - ws.lastMsgAt < MIN_INTERVAL) return true;
@@ -213,6 +272,17 @@ wss.on('connection', (ws) => {
       if (rateLimited(ws)) return;
       const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now() });
       roomBroadcast(room, entry);
+      // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过）
+      const urlMatch = text.match(/https?:\/\/[^\s<]+/);
+      if (urlMatch && !/youtube\.com|youtu\.be|bilibili\.com|\.(mp4|webm)(\?|$)/i.test(urlMatch[0])) {
+        const cleanUrl = urlMatch[0].replace(/[.,!?;:，。！？；：、）)\]]+$/, '');
+        fetchPreview(cleanUrl).then((preview) => {
+          if (preview) {
+            entry.preview = preview;
+            roomBroadcast(room, { type: 'preview', msgId: entry.id, preview });
+          }
+        });
+      }
       return;
     }
 

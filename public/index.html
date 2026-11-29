@@ -97,6 +97,12 @@ header h1 { font-size: 17px; font-weight: 600; }
 #siteLoginBtn { background: #2c6bed; color: #fff; border: none; border-radius: 999px; padding: 13px; font-size: 16px; cursor: pointer; margin-top: 4px; }
 #siteErr { color: #dc2626; font-size: 13px; min-height: 16px; text-align: center; }
 #siteLogin .tip { font-size: 12px; color: #b0b0b0; line-height: 1.6; }
+.msg .linkcard { display: block; margin-top: 8px; border: 1px solid #e6e6e6; border-radius: 12px; overflow: hidden; text-decoration: none; background: #ffffff; max-width: 320px; }
+.msg .linkcard img { width: 100%; max-height: 160px; object-fit: cover; display: block; }
+.msg .lc-body { padding: 8px 10px; }
+.msg .lc-title { font-size: 14px; font-weight: 600; color: #1b1b1b; }
+.msg .lc-desc { font-size: 12px; color: #757575; margin-top: 2px; }
+.msg .lc-domain { font-size: 11px; color: #9a9a9a; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -403,6 +409,16 @@ function videoPreview(text) {
   return '';
 }
 
+function previewCardHtml(p) {
+  var safeUrl = String(p.url || '').replace(/["']/g, '');
+  var safeImg = String(p.image || '').replace(/["']/g, '');
+  return '<a class="linkcard" href="' + safeUrl + '" target="_blank" rel="noopener">'
+    + (safeImg ? '<img src="' + safeImg + '" alt="" onerror="this.style.display=\'none\'">' : '')
+    + '<div class="lc-body"><div class="lc-title">' + esc(p.title || p.url) + '</div>'
+    + (p.desc ? '<div class="lc-desc">' + esc(p.desc) + '</div>' : '')
+    + '<div class="lc-domain">' + esc(p.domain || '') + '</div></div></a>';
+}
+
 function addMsg(m) {
   var div = document.createElement('div');
   div.className = 'msg' + (m.name === myName ? ' mine' : '');
@@ -428,7 +444,7 @@ function addMsg(m) {
     body = '<div class="bubble sticker">' + esc(m.text) + '</div>';
   } else {
     var pv = videoPreview(m.text);
-    body = '<div class="bubble">' + linkify(esc(m.text)) + (pv ? '<div class="preview">' + pv + '</div>' : '') + '</div>';
+    body = '<div class="bubble">' + linkify(esc(m.text)) + (pv ? '<div class="preview">' + pv + '</div>' : '') + (m.preview ? previewCardHtml(m.preview) : '') + '</div>';
   }
   var delBtn = (isAdmin && m.id) ? '<button class="del" title="删除这条">✕删除</button>' : '';
   div.innerHTML = '<div class="meta">' + avatarHtml(m.name, m.avatar) + esc(m.name) + ' · ' + esc(m.time) + delBtn + '</div>' + body;
@@ -611,6 +627,14 @@ function connect() {
       applyRole();
     } else if (m.type === 'msg' || m.type === 'img' || m.type === 'file' || m.type === 'sticker') {
       addMsg(m);
+    } else if (m.type === 'preview') {
+      var pdiv = messagesEl.querySelector('[data-id="' + m.msgId + '"] .bubble');
+      if (pdiv && !pdiv.querySelector('.linkcard')) {
+        var holder = document.createElement('div');
+        holder.innerHTML = previewCardHtml(m.preview);
+        pdiv.appendChild(holder.firstChild);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
     } else if (m.type === 'deleted') {
       var el = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
       if (el) el.remove();
