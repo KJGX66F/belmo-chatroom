@@ -138,6 +138,7 @@ header h1 { font-size: 17px; font-weight: 600; }
 #mentionPopup button:hover { background: #f0f0f0; }
 #lightbox { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.88); z-index: 50; cursor: zoom-out; }
 #lightbox img { max-width: 94vw; max-height: 94vh; border-radius: 8px; }
+#lightboxClose { position: fixed; top: 18px; right: 22px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,.92); color: #1b1b1b; font-size: 20px; cursor: pointer; z-index: 51; }
 #bannedList { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #bannedList .banned { background: #fde8e8; border-radius: 999px; padding: 4px 10px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
 #bannedList .unban { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 12px; }
@@ -1091,8 +1092,12 @@ function openLightbox(src) {
   document.getElementById('lightboxImg').src = src;
   document.getElementById('lightbox').style.display = 'flex';
 }
-document.getElementById('lightbox').addEventListener('click', function () {
+function closeLightbox() {
   document.getElementById('lightbox').style.display = 'none';
+}
+document.getElementById('lightbox').addEventListener('click', closeLightbox);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeLightbox();
 });
 var audioCtx = null;
 function ding() {
@@ -1214,7 +1219,7 @@ document.getElementById('themeBtn').addEventListener('click', function () {
 applyTheme();
 connect();
 </script>
-<div id="lightbox"><img id="lightboxImg" alt="大图"></div>
+<div id="lightbox"><button id="lightboxClose" title="关闭">✕</button><img id="lightboxImg" alt="大图"></div>
 <div id="reactBar"></div>
 </body>
 </html>
