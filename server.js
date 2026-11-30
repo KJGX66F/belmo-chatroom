@@ -16,6 +16,7 @@ function inviteToken(room) {
 }
 const MAX_HISTORY = 50;      // 每间房内存里保留最近 50 条，新人进来能看到
 const MAX_TEXT = 500;        // 单条消息最长 500 字
+const MAX_ENC_TEXT = 4096;   // 加密消息密文（base64）上限
 const MAX_NAME = 20;         // 昵称最长 20 字
 const MAX_ROOM = 20;         // 房间名最长 20 字
 const MAX_PASSWORD = 30;     // 房间密码最长 30 字
@@ -381,6 +382,8 @@ wss.on('connection', (ws) => {
         room = {
           passwordHash: password ? hashPw(password) : null,
           passwordPlain: password || null, // 仅发给房主本人查看（房间数据只存内存，重启即清）
+          encrypted: !!msg.encrypted && !!password, // 端到端加密房（仅新建时可设，必须有密码，密钥由密码派生）
+          encSalt: (msg.encrypted && password) ? crypto.randomBytes(16).toString('hex') : null,
           ownerToken: crypto.randomBytes(16).toString('hex'),
           members: new Set(),
           history: [],
@@ -435,6 +438,8 @@ wss.on('connection', (ws) => {
         banned: (ws.isOwner || ws.isAdmin) ? [...room.banned] : undefined,
         ownerToken: isOwner ? room.ownerToken : undefined,
         roomPassword: ws.isOwner ? (room.passwordPlain || '') : undefined,
+        encrypted: !!room.encrypted,
+        encSalt: room.encSalt || undefined,
         inviteToken: inviteToken(roomName),
         selfId: ws.uid,
         members: memberList(room),
@@ -447,13 +452,13 @@ wss.on('connection', (ws) => {
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
       sweepExpiredRooms();
-      // 房间列表可见范围：站长（站点密码登录）看全部；房主看自己创建的（凭 ownerToken）；客人只看进过的（前端本地记录合并）
+      // 房间列表可见范围：没加密的房间公开，所有人可见；加密房间隐藏，只给站长（站点密码登录）和房主（凭 ownerToken）看，客人靠前端本地记录合并自己进过的
       const siteOwner = ws.authVia === 'site';
       const myTokens = new Set(Array.isArray(msg.ownerTokens) ? msg.ownerTokens.slice(0, 100).map(String) : []);
       const list = [...rooms.entries()]
-        .filter(([, r]) => siteOwner || myTokens.has(r.ownerToken))
+        .filter(([, r]) => !r.encrypted || siteOwner || myTokens.has(r.ownerToken))
         .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
-        .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash }));
+        .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash, encrypted: !!r.encrypted }));
       ws.send(JSON.stringify({ type: 'roomList', rooms: list, siteOwner }));
       return;
     }
@@ -463,23 +468,25 @@ wss.on('connection', (ws) => {
     if (!room) return;
 
     if (msg.type === 'msg') {
-      const text = String(msg.text || '').trim().slice(0, MAX_TEXT);
+      const isEnc = !!room.encrypted && msg.enc === true && typeof msg.iv === 'string';
+      const text = String(msg.text || '').trim().slice(0, isEnc ? MAX_ENC_TEXT : MAX_TEXT);
       if (!text) return;
       if (!ws.isOwner) {
         if (!room.settings.allowText) {
           ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送文本' }));
           return;
         }
-        if (!room.settings.allowLink && /https?:\/\//i.test(text)) {
+        // 加密消息服务端看不到明文，链接禁令无法执行
+        if (!isEnc && !room.settings.allowLink && /https?:\/\//i.test(text)) {
           ws.send(JSON.stringify({ type: 'notice', message: '房主已禁止发送链接' }));
           return;
         }
       }
       if (rateLimited(ws, room)) return;
-      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
+      const entry = pushHistory(room, { type: 'msg', name: ws.name || '访客', avatar: ws.avatar || '', text, ...(isEnc ? { enc: true, iv: String(msg.iv).slice(0, 64) } : {}), time: now(), replyTo: cleanReplyTo(msg), mentions: cleanMentions(msg) });
       roomBroadcast(room, entry);
-      // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过）
-      const urlMatch = text.match(/https?:\/\/[^\s<]+/);
+      // 普通网页链接抓预览卡片（视频链接前端已有播放器，跳过；加密消息不抓）
+      const urlMatch = isEnc ? null : text.match(/https?:\/\/[^\s<]+/);
       if (urlMatch && !/youtube\.com|youtu\.be|bilibili\.com|\.(mp4|webm)(\?|$)/i.test(urlMatch[0])) {
         const cleanUrl = urlMatch[0].replace(/[.,!?;:，。！？；：、）)\]]+$/, '');
         fetchPreview(cleanUrl).then((preview) => {
@@ -550,11 +557,13 @@ wss.on('connection', (ws) => {
       const entry = room.history.find((e) => e.id === msg.msgId);
       if (!entry || entry.type !== 'msg' || entry.name !== ws.name) return;
       if (Date.now() - (entry.ts || 0) > EDIT_WINDOW) return;
-      const text = String(msg.text || '').trim().slice(0, MAX_TEXT);
+      const isEnc = !!room.encrypted && msg.enc === true && typeof msg.iv === 'string';
+      const text = String(msg.text || '').trim().slice(0, isEnc ? MAX_ENC_TEXT : MAX_TEXT);
       if (!text) return;
       entry.text = text;
+      if (isEnc) { entry.enc = true; entry.iv = String(msg.iv).slice(0, 64); } else { delete entry.enc; delete entry.iv; }
       entry.edited = true;
-      roomBroadcast(room, { type: 'edited', msgId: entry.id, text });
+      roomBroadcast(room, { type: 'edited', msgId: entry.id, text, ...(isEnc ? { enc: true, iv: entry.iv } : {}) });
       return;
     }
 

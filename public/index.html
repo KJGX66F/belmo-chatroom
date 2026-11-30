@@ -399,6 +399,9 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
       <input id="password" type="password" maxlength="30" placeholder="加入加锁房间时必填">
     </div>
     <div>
+      <label><input type="checkbox" id="encRoom"> 🔒 加密房间（新建时生效，文字消息端到端加密，需设房间密码）</label>
+    </div>
+    <div>
       <label>昵称</label>
       <input id="name" maxlength="20" placeholder="输入你的昵称">
     </div>
@@ -761,6 +764,9 @@ function buildBody(m) {
     }
     return '<div class="bubble">' + q + card + '</div>';
   }
+  if (m.enc) {
+    return '<div class="bubble">' + q + '🔒 解密中…</div>';
+  }
   if (isSingleEmoji(m.text)) {
     return '<div class="bubble sticker">' + esc(m.text) + '</div>';
   }
@@ -846,10 +852,10 @@ function addMsg(m) {
   var div = document.createElement('div');
   div.className = 'msg' + (m.name === myName ? ' mine' : '') + (grouped ? ' grouped' : '');
   if (m.id) div.dataset.id = m.id;
-  var isMentioned = m.name !== myName && ((m.mentions && m.mentions.indexOf(myName) >= 0) || (m.text && m.text.indexOf('@' + myName) >= 0));
+  var isMentioned = m.name !== myName && ((m.mentions && m.mentions.indexOf(myName) >= 0) || (!m.enc && m.text && m.text.indexOf('@' + myName) >= 0));
   if (isMentioned) {
     div.classList.add('mentioned');
-    if (document.hidden) { ding(); notifyMe(m.name + ' @了你' + (m.text ? '：' + m.text.slice(0, 60) : '（语音/图片）')); }
+    if (document.hidden) { ding(); notifyMe(m.name + ' @了你' + (m.text && !m.enc ? '：' + m.text.slice(0, 60) : '（语音/图片）')); }
   } else if (m.name !== myName && document.hidden && joined) {
     ding();
   }
@@ -901,6 +907,7 @@ function addMsg(m) {
     });
   });
   target.appendChild(div);
+  if (m.enc) fillDecrypted(div, m);
   if (!renderTarget) messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
@@ -1021,7 +1028,7 @@ function applySettings() {
 function sendJoin() {
   var target = pendingRoom || myRoom;
   var token = localStorage.getItem('chat_owner_' + target) || '';
-  ws.send(JSON.stringify({ type: 'join', room: target, password: myPassword, name: myName, avatar: myAvatar, ownerToken: token }));
+  ws.send(JSON.stringify({ type: 'join', room: target, password: myPassword, name: myName, avatar: myAvatar, ownerToken: token, encrypted: document.getElementById('encRoom').checked }));
 }
 
 function afterAuth() {
@@ -1029,6 +1036,40 @@ function afterAuth() {
     pendingJoin = false;
     sendJoin();
   }
+}
+
+// ---- 端到端加密（加密房间：密钥由房间密码 PBKDF2 派生，AES-GCM 加密文字消息）----
+var roomEncrypted = false, roomKey = null, roomKeyPromise = null, encSalt = '';
+function b64encode(buf) { var s = ''; var b = new Uint8Array(buf); for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function b64decode(str) { var s = atob(str); var b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+function hexToBytes(hex) { var b = new Uint8Array(hex.length / 2); for (var i = 0; i < b.length; i++) b[i] = parseInt(hex.substr(i * 2, 2), 16); return b; }
+async function deriveRoomKey(password, saltHex) {
+  var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password || ''), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: hexToBytes(saltHex), iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encText(plain) {
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, roomKey, new TextEncoder().encode(plain));
+  return { text: b64encode(ct), iv: b64encode(iv) };
+}
+async function decryptEntry(m) {
+  if (!m.enc) return;
+  try {
+    if (roomKeyPromise) await roomKeyPromise;
+    if (!roomKey) { m.text = '🔒 加密消息（无密钥）'; m.enc = false; return; }
+    var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64decode(m.iv || '') }, roomKey, b64decode(m.text || ''));
+    m.text = new TextDecoder().decode(pt);
+  } catch (e) { m.text = '🔒 无法解密（密钥不匹配）'; }
+  m.enc = false;
+}
+function fillDecrypted(div, m) {
+  decryptEntry(m).then(function () {
+    var tmp = document.createElement('div');
+    tmp.innerHTML = buildBody(m);
+    var oldB = div.querySelector('.bubble');
+    if (oldB && tmp.firstChild) oldB.replaceWith(tmp.firstChild);
+    bindMedia(div, m);
+  });
 }
 
 function connect() {
@@ -1078,6 +1119,9 @@ function connect() {
     } else if (m.type === 'roomPassword') {
       currentRoomPw = m.password || '';
       renderRoomPw();
+      if (roomEncrypted && window.crypto && crypto.subtle) {
+        roomKeyPromise = deriveRoomKey(currentRoomPw, encSalt).then(function (k) { roomKey = k; return k; });
+      }
     } else if (m.type === 'notice') {
       addSystem(m.message);
     } else if (m.type === 'roomDeleted') {
@@ -1133,9 +1177,15 @@ function connect() {
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
       currentRoomPw = m.roomPassword || '';
       renderRoomPw();
+      roomEncrypted = !!m.encrypted;
+      encSalt = m.encSalt || '';
+      roomKey = null;
+      roomKeyPromise = (roomEncrypted && window.crypto && crypto.subtle)
+        ? deriveRoomKey(myPassword, encSalt).then(function (k) { roomKey = k; return k; })
+        : Promise.resolve(null);
       setJoinBusy(false);
       joinEl.style.display = 'none';
-      titleEl.textContent = m.room + ' · 聊天室';
+      titleEl.textContent = m.room + (m.encrypted ? ' 🔒' : '') + ' · 聊天室';
       requestSideRooms();
       rememberRoom(m.room);
       renderSidebar();
@@ -1172,6 +1222,7 @@ function connect() {
       var draft = localStorage.getItem('chat_draft_' + m.room) || '';
       if (draft) { textInput.value = draft; autoGrow(); }
       addSystem('已进入房间「' + m.room + '」' + (isOwner ? '（你是房主）' : isAdmin ? '（你是管理员）' : ''));
+      if (m.encrypted) addSystem('🔒 本房间文字消息端到端加密（图片/文件/语音/投票未加密）');
       renderMembers(m.members || []);
       pinnedMsg = m.pinned || null;
       renderPinned();
@@ -1186,13 +1237,14 @@ function connect() {
     } else if (m.type === 'edited') {
       var ediv = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
       var entry = historyCache.find(function (e) { return e.id === m.msgId; });
-      if (entry) { entry.text = m.text; entry.edited = true; }
+      if (entry) { entry.text = m.text; entry.edited = true; entry.enc = m.enc; entry.iv = m.iv; }
       if (ediv && entry) {
         var tmp = document.createElement('div');
         tmp.innerHTML = buildBody(entry);
         var oldB = ediv.querySelector('.bubble');
         if (oldB && tmp.firstChild) oldB.replaceWith(tmp.firstChild);
         bindMedia(ediv, entry);
+        if (entry.enc) fillDecrypted(ediv, entry);
       }
     } else if (m.type === 'pollUpdate') {
       var pdiv2 = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
@@ -1296,6 +1348,7 @@ function doJoin() {
   myPassword = passwordInput.value;
   myName = nameInput.value.trim() || ('访客' + Math.floor(Math.random() * 9000 + 1000));
   if (!pendingRoom) { joinErrEl.textContent = '房间名不能为空'; return; }
+  if (document.getElementById('encRoom').checked && !myPassword) { joinErrEl.textContent = '加密房间必须设置房间密码（密钥由密码派生）'; passwordInput.focus(); return; }
   nameInput.value = myName;
   localStorage.setItem('chat_name', myName);
   joinErrEl.textContent = '';
@@ -1309,7 +1362,12 @@ function send() {
   var text = textInput.value.trim();
   if (!text || !ws || ws.readyState !== 1) return;
   if (editingId) {
-    ws.send(JSON.stringify({ type: 'edit', msgId: editingId, text: text }));
+    var eid = editingId;
+    if (roomEncrypted && roomKey) {
+      encText(text).then(function (r) { ws.send(JSON.stringify({ type: 'edit', msgId: eid, text: r.text, enc: true, iv: r.iv })); });
+    } else {
+      ws.send(JSON.stringify({ type: 'edit', msgId: eid, text: text }));
+    }
     cancelEdit();
     textInput.value = '';
     autoGrow();
@@ -1317,7 +1375,16 @@ function send() {
   }
   var payload = { type: 'msg', text: text };
   if (replyTarget) payload.replyTo = replyTarget;
-  ws.send(JSON.stringify(payload));
+  if (roomEncrypted && roomKey) {
+    var mentions = takeMentions();
+    if (mentions) payload.mentions = mentions;
+    encText(text).then(function (r) {
+      payload.text = r.text; payload.enc = true; payload.iv = r.iv;
+      ws.send(JSON.stringify(payload));
+    });
+  } else {
+    ws.send(JSON.stringify(payload));
+  }
   textInput.value = '';
   localStorage.removeItem('chat_draft_' + myRoom);
   autoGrow();
@@ -1409,6 +1476,7 @@ function pushSettings() {
 
 document.getElementById('setRoomPwBtn').addEventListener('click', function () {
   if (!ws || ws.readyState !== 1) return;
+  if (roomEncrypted && !confirm('加密房间改密码会更换加密密钥：旧消息将无法解密，其他成员需要用新密码重新进入。确定改？')) return;
   var pwEl = document.getElementById('setRoomPw');
   ws.send(JSON.stringify({ type: 'setRoomPassword', password: pwEl.value }));
 });
@@ -1740,7 +1808,7 @@ function renderLobby(rooms) {
   rooms.forEach(function (r) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.textContent = r.name + '（' + r.count + '人）' + (r.locked ? ' 🔒' : '');
+    b.textContent = r.name + '（' + r.count + '人）' + (r.encrypted ? ' 🔐' : r.locked ? ' 🔒' : '');
     b.addEventListener('click', function () { switchToRoom(r.name, r.locked); });
     el.appendChild(b);
   });
@@ -1790,7 +1858,7 @@ function renderSidebar() {
   sideRooms.forEach(function (r) {
     if (joined && r.name === myRoom) return;
     // 服务端已按身份过滤：站长=全部，房主=自己创建的；客人进过的房间由下方 recent 合并
-    list.push({ name: r.name, count: r.count, locked: !!r.locked, active: false });
+    list.push({ name: r.name, count: r.count, locked: !!r.locked, encrypted: !!r.encrypted, active: false });
   });
   recentRooms().forEach(function (n) {
     if (joined && n === myRoom) return;
@@ -1810,7 +1878,7 @@ function renderSidebar() {
     nm.textContent = r.name;
     var sub = document.createElement('div');
     sub.className = 'sub';
-    sub.textContent = (r.active ? '当前房间 · 在线 ' + r.count + ' 人' : r.recent ? '最近去过' : r.count > 0 ? '在线 ' + r.count + ' 人' : '暂无人在') + (r.locked ? ' · 🔒' : '');
+    sub.textContent = (r.active ? '当前房间 · 在线 ' + r.count + ' 人' : r.recent ? '最近去过' : r.count > 0 ? '在线 ' + r.count + ' 人' : '暂无人在') + (r.encrypted ? ' · 🔐' : r.locked ? ' · 🔒' : '');
     box.appendChild(nm);
     box.appendChild(sub);
     div.appendChild(ava);
