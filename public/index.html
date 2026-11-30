@@ -398,7 +398,7 @@ body.dark .unread-line { background: #3a1414; color: #f87171; }
       <label>房间密码（新建可留空 = 不加锁）</label>
       <input id="password" type="password" maxlength="30" placeholder="加入加锁房间时必填">
     </div>
-    <div>
+    <div id="encRoomRow">
       <label><input type="checkbox" id="encRoom"> 🔒 加密房间（新建时生效，文字消息端到端加密，需设房间密码）</label>
     </div>
     <div>
@@ -493,6 +493,10 @@ var inviteParam = urlParams.get('invite') || '';
 var myInviteToken = '';
 var savedRoom = roomParam || ''; // 只认链接里带的房间名（邀请链接），普通打开不预填上次的房间
 if (savedRoom) roomInput.value = savedRoom;
+if (roomParam) { // 从邀请链接进来是加入已有房间，藏起「加密房间」选项免得客人误会要设密码
+  document.getElementById('encRoomRow').style.display = 'none';
+  document.getElementById('encRoom').checked = false;
+}
 
 var EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😭','😱','😡','🥳','😴','🤯','👍','👎','👏','🙏','💪','🔥','❤️','💔','🎉','🎁','🍺','🍜','🐱','🐶','🐼','🦊','🐷','🌹','⭐','🌙','☀️','⚡','💰','🚗','✈️','🏠','📱','💻','🎮','⚽','🏀','🍎'];
 EMOJIS.forEach(function (e) {
