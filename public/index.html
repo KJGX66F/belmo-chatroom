@@ -1020,10 +1020,13 @@ function renderMembers(list) {
 }
 
 function applyRole() {
-  adminBtn.style.display = isAdmin ? '' : 'none';
+  // 成员名单全员可见（只看）：普通成员点「👥 成员」看名单；管理控件只给房主/管理员
+  adminBtn.style.display = '';
+  adminBtn.textContent = isAdmin ? '⚙️ 管理' : '👥 成员';
   inviteBtn.style.display = canInvite ? '' : 'none';
   document.getElementById('ownerSettings').style.display = isOwner ? '' : 'none';
-  if (!isAdmin) adminPanel.style.display = 'none';
+  document.getElementById('announceRow').style.display = isAdmin ? '' : 'none';
+  document.getElementById('bannedList').style.display = isAdmin ? '' : 'none';
 }
 
 var currentRoomPw = '';
