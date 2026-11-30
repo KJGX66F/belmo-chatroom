@@ -491,7 +491,7 @@ var urlParams = new URLSearchParams(location.search);
 var roomParam = urlParams.get('room');
 var inviteParam = urlParams.get('invite') || '';
 var myInviteToken = '';
-var savedRoom = roomParam || localStorage.getItem('chat_room') || '';
+var savedRoom = roomParam || ''; // 只认链接里带的房间名（邀请链接），普通打开不预填上次的房间
 if (savedRoom) roomInput.value = savedRoom;
 
 var EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😭','😱','😡','🥳','😴','🤯','👍','👎','👏','🙏','💪','🔥','❤️','💔','🎉','🎁','🍺','🍜','🐱','🐶','🐼','🦊','🐷','🌹','⭐','🌙','☀️','⚡','💰','🚗','✈️','🏠','📱','💻','🎮','⚽','🏀','🍎'];
@@ -1177,6 +1177,7 @@ function connect() {
       if (m.ownerToken) localStorage.setItem('chat_owner_' + m.room, m.ownerToken);
       currentRoomPw = m.roomPassword || '';
       renderRoomPw();
+      document.getElementById('encRoom').checked = false; // 进房成功后取消勾选，避免之后切房被「加密房间必须设密码」拦住
       roomEncrypted = !!m.encrypted;
       encSalt = m.encSalt || '';
       roomKey = null;
@@ -1817,6 +1818,7 @@ document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
 var sideRooms = [];
 function switchToRoom(name, locked) {
   closeSidebar();
+  document.getElementById('encRoom').checked = false; // 切到已有房间不算新建，不触发加密建房校验
   roomInput.value = name;
   passwordInput.value = '';
   if (locked) {
