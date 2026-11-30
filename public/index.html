@@ -1090,6 +1090,28 @@ function connect() {
       joinEl.style.display = 'flex';
       joinErrEl.textContent = '房间已被房主删除';
       if (ws) ws.close();
+    } else if (m.type === 'roomDeletedByMe') {
+      // 自己删的房：不回入口页，留在聊天界面自动跳到下一个房间
+      var deletedRoom = m.room || myRoom;
+      try {
+        var arr2 = JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]').filter(function (x) { return x !== deletedRoom; });
+        localStorage.setItem('chat_recent_rooms', JSON.stringify(arr2));
+      } catch (e) {}
+      localStorage.removeItem('chat_owner_' + deletedRoom);
+      if (localStorage.getItem('chat_room') === deletedRoom) localStorage.removeItem('chat_room');
+      joined = false;
+      myRoom = '';
+      var nextRoom = null;
+      for (var i = 0; i < sideRooms.length; i++) { if (sideRooms[i].name !== deletedRoom && !sideRooms[i].locked) { nextRoom = sideRooms[i]; break; } }
+      if (!nextRoom) for (var j = 0; j < sideRooms.length; j++) { if (sideRooms[j].name !== deletedRoom) { nextRoom = sideRooms[j]; break; } }
+      if (nextRoom) {
+        switchToRoom(nextRoom.name, nextRoom.locked);
+      } else {
+        joinEl.style.display = 'flex';
+        document.getElementById('joinCancel').style.display = 'none';
+        joinErrEl.textContent = '';
+        requestRooms();
+      }
     } else if (m.type === 'kicked') {
       joined = false;
       kickedFlag = true;
@@ -1719,7 +1741,7 @@ function renderLobby(rooms) {
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = r.name + '（' + r.count + '人）' + (r.locked ? ' 🔒' : '');
-    b.addEventListener('click', function () { roomInput.value = r.name; });
+    b.addEventListener('click', function () { switchToRoom(r.name, r.locked); });
     el.appendChild(b);
   });
 }

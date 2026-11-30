@@ -720,12 +720,20 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'deleteRoom') {
       if (!ws.isOwner) return;
-      roomBroadcast(room, { type: 'roomDeleted' });
+      const deletedName = ws.room;
+      // 其他成员：通知后断开；删除者本人保持连接，由前端自动跳到下一个房间
       for (const client of [...room.members]) {
+        if (client === ws) continue;
+        try { client.send(JSON.stringify({ type: 'roomDeleted' })); } catch {}
         client.kicked = true;
         try { client.close(); } catch {}
       }
-      rooms.delete(ws.room);
+      room.members.delete(ws);
+      ws.room = null;
+      ws.isOwner = false;
+      ws.isAdmin = false;
+      rooms.delete(deletedName);
+      ws.send(JSON.stringify({ type: 'roomDeletedByMe', room: deletedName }));
       return;
     }
 
