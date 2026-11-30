@@ -452,11 +452,11 @@ wss.on('connection', (ws) => {
     if (msg.type === 'rooms') {
       if (!ws.authed) return;
       sweepExpiredRooms();
-      // 房间列表可见范围：没加密的房间公开，所有人可见；加密房间隐藏，只给站长（站点密码登录）和房主（凭 ownerToken）看，客人靠前端本地记录合并自己进过的
+      // 房间列表可见范围：站长（站点密码登录）看全部；房主凭 ownerToken 看自己建的；客人服务端不给列表，靠前端本地记录合并自己进过的房间
       const siteOwner = ws.authVia === 'site';
       const myTokens = new Set(Array.isArray(msg.ownerTokens) ? msg.ownerTokens.slice(0, 100).map(String) : []);
       const list = [...rooms.entries()]
-        .filter(([, r]) => !r.encrypted || siteOwner || myTokens.has(r.ownerToken))
+        .filter(([, r]) => siteOwner || myTokens.has(r.ownerToken))
         .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
         .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash, encrypted: !!r.encrypted }));
       ws.send(JSON.stringify({ type: 'roomList', rooms: list, siteOwner }));
