@@ -459,7 +459,9 @@ wss.on('connection', (ws) => {
         .filter(([, r]) => siteOwner || myTokens.has(r.ownerToken))
         .sort(([, a], [, b]) => (b.members.size - a.members.size) || ((b.lastActive || 0) - (a.lastActive || 0)))
         .map(([n, r]) => ({ name: n, count: r.members.size, locked: !!r.passwordHash, encrypted: !!r.encrypted }));
-      ws.send(JSON.stringify({ type: 'roomList', rooms: list, siteOwner }));
+      // 客人本地记录的进过房间：只回还存在的（已删除/过期的前端会清掉不再显示）
+      const alive = (Array.isArray(msg.recent) ? msg.recent.slice(0, 20).map(String) : []).filter(n => rooms.has(n));
+      ws.send(JSON.stringify({ type: 'roomList', rooms: list, siteOwner, alive }));
       return;
     }
 

@@ -1302,6 +1302,12 @@ function connect() {
     } else if (m.type === 'roomList') {
       siteOwner = !!m.siteOwner;
       sideRooms = m.rooms || [];
+      if (Array.isArray(m.alive)) { // 服务端确认还存在的进过房间；已删除/过期的从本地记录里清掉，不再显示
+        var aliveSet = {};
+        m.alive.forEach(function (n) { aliveSet[n] = true; });
+        var kept = recentRooms().filter(function (n) { return aliveSet[n] || n === myRoom; });
+        localStorage.setItem('chat_recent_rooms', JSON.stringify(kept));
+      }
       var lobbyRooms = sideRooms.slice();
       recentRooms().forEach(function (n) {
         if (!lobbyRooms.some(function (r) { return r.name === n; })) lobbyRooms.push({ name: n, count: 0, locked: false });
@@ -1801,7 +1807,7 @@ function myOwnerTokens() {
   return out;
 }
 function requestRooms() {
-  if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens() }));
+  if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens(), recent: recentRooms() }));
 }
 function renderLobby(rooms) {
   var el = document.getElementById('lobbyList');
@@ -1846,7 +1852,7 @@ function recentRooms() {
   try { return JSON.parse(localStorage.getItem('chat_recent_rooms') || '[]'); } catch (e) { return []; }
 }
 function requestSideRooms() {
-  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens() }));
+  if (ws && ws.readyState === 1 && authed) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens(), recent: recentRooms() }));
 }
 function closeSidebar() {
   document.getElementById('sidebar').classList.remove('open');
