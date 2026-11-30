@@ -497,6 +497,20 @@ if (roomParam) { // 从邀请链接进来是加入已有房间，藏起「加密
   document.getElementById('encRoomRow').style.display = 'none';
   document.getElementById('encRoom').checked = false;
 }
+// 「加密房间」只在新建房间时有意义：目标房间已存在（邀请链接/切房/输入了已有房间名）就藏起，只有起新名字时才显示
+function updateEncRow() {
+  var row = document.getElementById('encRoomRow');
+  if (!row) return;
+  var name = roomInput.value.trim();
+  var known = {};
+  (typeof sideRooms !== 'undefined' ? sideRooms : []).forEach(function (r) { known[r.name] = true; });
+  recentRooms().forEach(function (n) { known[n] = true; });
+  if (myRoom) known[myRoom] = true;
+  var hide = !!roomParam || (!!name && !!known[name]);
+  row.style.display = hide ? 'none' : '';
+  if (hide) document.getElementById('encRoom').checked = false;
+}
+roomInput.addEventListener('input', updateEncRow);
 
 var EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😎','🤔','😅','😭','😱','😡','🥳','😴','🤯','👍','👎','👏','🙏','💪','🔥','❤️','💔','🎉','🎁','🍺','🍜','🐱','🐶','🐼','🦊','🐷','🌹','⭐','🌙','☀️','⚡','💰','🚗','✈️','🏠','📱','💻','🎮','⚽','🏀','🍎'];
 EMOJIS.forEach(function (e) {
@@ -1314,6 +1328,7 @@ function connect() {
       });
       renderLobby(lobbyRooms);
       renderSidebar();
+      updateEncRow();
     } else if (m.type === 'deleted') {
       var el = messagesEl.querySelector('[data-id="' + m.msgId + '"]');
       if (el) el.remove();
@@ -1835,6 +1850,7 @@ function switchToRoom(name, locked) {
     joinEl.style.display = 'flex';
     document.getElementById('joinCancel').style.display = joined ? 'block' : 'none';
     joinErrEl.textContent = '';
+    updateEncRow();
     passwordInput.focus();
   } else {
     doJoin();
@@ -1915,6 +1931,7 @@ document.getElementById('sideNew').addEventListener('click', function () {
   closeSidebar();
   roomInput.value = '';
   passwordInput.value = '';
+  updateEncRow();
   joinEl.style.display = 'flex';
   document.getElementById('joinCancel').style.display = joined ? 'block' : 'none';
   joinErrEl.textContent = '';
