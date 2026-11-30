@@ -75,3 +75,7 @@ npm start
 ## 开源说明
 
 本项目开源免费，仅供学习、研究与个人测试使用，欢迎二次开发；**禁止任何商业用途**。详见 [LICENSE](LICENSE)。
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=KJGX66F/belmo-chatroom&type=Date)](https://star-history.com/#KJGX66F/belmo-chatroom&Date)
