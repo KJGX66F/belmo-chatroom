@@ -955,7 +955,19 @@ function renderAnnouncements() {
 }
 
 function renderMembers(list) {
+  // 同一昵称多开（多设备/多标签）只显示一次：按昵称合并，身份取最高（房主>管理员），（我）优先
+  var byName = {}, order = [];
+  list.forEach(function (mem) {
+    var cur = byName[mem.name];
+    if (!cur) { cur = byName[mem.name] = Object.assign({}, mem); order.push(cur); return; }
+    if (mem.owner) cur.owner = true;
+    if (mem.admin) cur.admin = true;
+    if (mem.id === selfId) cur.id = mem.id;
+    if (!cur.avatar && mem.avatar) cur.avatar = mem.avatar;
+  });
+  list = order;
   membersCache = list;
+  countEl.textContent = list.length;
   memberListEl.innerHTML = '';
   list.forEach(function (mem) {
     var span = document.createElement('span');
