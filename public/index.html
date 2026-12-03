@@ -1155,6 +1155,10 @@ function connect() {
       if (roomEncrypted && window.crypto && crypto.subtle) {
         roomKeyPromise = deriveRoomKey(currentRoomPw, encSalt).then(function (k) { roomKey = k; return k; });
       }
+    } else if (m.type === 'roomPasswordReset') {
+      joinErrEl.textContent = m.password ? '✅ 房间「' + m.room + '」密码已重置为：' + m.password : '✅ 房间「' + m.room + '」已取消密码（解锁）';
+      if (joined) addSystem('站长已重置房间「' + m.room + '」的密码');
+      requestRooms();
     } else if (m.type === 'notice') {
       addSystem(m.message);
     } else if (m.type === 'roomDeleted') {
@@ -1839,6 +1843,13 @@ function myOwnerTokens() {
 function requestRooms() {
   if (ws && ws.readyState === 1 && authed && !joined) ws.send(JSON.stringify({ type: 'rooms', ownerTokens: myOwnerTokens(), recent: recentRooms() }));
 }
+function resetRoomPw(name, encrypted) {
+  // 站长重置房间密码：忘了密码进不去时用（留空 = 取消密码解锁）
+  if (encrypted && !confirm('「' + name + '」是加密房间，重置密码会更换加密密钥：旧消息将无法解密。确定继续？')) return;
+  var pw = prompt('给房间「' + name + '」设置新密码（留空 = 取消密码解锁）：', '');
+  if (pw === null) return;
+  ws.send(JSON.stringify({ type: 'resetRoomPassword', room: name, password: pw }));
+}
 function renderLobby(rooms) {
   var el = document.getElementById('lobbyList');
   el.innerHTML = '';
@@ -1852,6 +1863,14 @@ function renderLobby(rooms) {
     b.textContent = r.name + '（' + r.count + '人）' + (r.encrypted ? ' 🔐' : r.locked ? ' 🔒' : '');
     b.addEventListener('click', function () { switchToRoom(r.name, r.locked); });
     el.appendChild(b);
+    if (siteOwner) { // 站长：每个房间旁加重置密码按钮
+      var k = document.createElement('button');
+      k.type = 'button';
+      k.textContent = '🔑';
+      k.title = '重置该房间密码（站长）';
+      k.addEventListener('click', function () { resetRoomPw(r.name, r.encrypted); });
+      el.appendChild(k);
+    }
   });
 }
 document.getElementById('lobbyRefresh').addEventListener('click', requestRooms);
@@ -1926,6 +1945,15 @@ function renderSidebar() {
     box.appendChild(sub);
     div.appendChild(ava);
     div.appendChild(box);
+    if (siteOwner && !r.active) { // 站长：侧边栏房间旁加重置密码按钮
+      var kb = document.createElement('button');
+      kb.type = 'button';
+      kb.textContent = '🔑';
+      kb.title = '重置该房间密码（站长）';
+      kb.style.cssText = 'margin-left:auto;background:none;border:none;font-size:15px;cursor:pointer;padding:4px';
+      kb.addEventListener('click', function (ev) { ev.stopPropagation(); resetRoomPw(r.name, r.encrypted); });
+      div.appendChild(kb);
+    }
     div.addEventListener('click', function () {
       if (!r.active) switchToRoom(r.name, r.locked);
       else closeSidebar();

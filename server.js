@@ -465,6 +465,20 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'resetRoomPassword') {
+      // 站长重置任意房间密码（忘了房间密码时用；仅站点密码登录可操作，不需要先进入该房间）
+      if (ws.authVia !== 'site') return;
+      const rn = String(msg.room || '').trim().slice(0, MAX_ROOM);
+      const target = rooms.get(rn);
+      if (!target) { ws.send(JSON.stringify({ type: 'error', message: '房间不存在' })); return; }
+      const pw = String(msg.password || '').trim().slice(0, MAX_PASSWORD);
+      target.passwordHash = pw ? hashPw(pw) : null;
+      target.passwordPlain = pw || null;
+      ws.send(JSON.stringify({ type: 'roomPasswordReset', room: rn, password: pw }));
+      roomBroadcast(target, { type: 'system', text: pw ? '站长重置了房间密码' : '站长取消了房间密码（房间已解锁）', count: target.members.size });
+      return;
+    }
+
     if (!ws.room) return;
     const room = rooms.get(ws.room);
     if (!room) return;
